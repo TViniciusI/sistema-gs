@@ -226,10 +226,15 @@ class _OsHubPageState extends State<OsHubPage> {
     BuildContext context,
     SavedOs os, {
     SavedRdo? existing,
+    DateTime? date,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => RdoFormPage(os: os, existing: existing),
+        builder: (_) => RdoFormPage(
+          os: os,
+          existing: existing,
+          initialDate: date,
+        ),
       ),
     );
   }
@@ -1091,7 +1096,7 @@ class _OsHubPageState extends State<OsHubPage> {
       lastDate: DateTime.now().add(const Duration(days: 1)),
     );
     if (!context.mounted || picked == null) return;
-    await _openRdo(context, os, existing: os.rdoOnDay(picked));
+    await _openRdo(context, os, existing: os.rdoOnDay(picked), date: picked);
   }
 
   void _toggleRdo(String id, bool? value) {
