@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gs_mobile/core/app_date_picker.dart';
@@ -8,6 +10,7 @@ import 'package:gs_mobile/data/field_store.dart';
 import 'package:gs_mobile/data/client_store.dart';
 import 'package:gs_mobile/data/drive_archive.dart';
 import 'package:gs_mobile/data/models.dart';
+import 'package:gs_mobile/data/rdo_draft.dart';
 import 'package:gs_mobile/data/rdo_excel.dart';
 import 'package:gs_mobile/data/rdo_pdf.dart';
 import 'package:gs_mobile/data/rdo_share.dart';
@@ -20,10 +23,18 @@ import 'package:intl/intl.dart';
 const _stepNames = ['Dia', 'Fotos', 'Assinatura'];
 
 class RdoFormPage extends StatefulWidget {
-  const RdoFormPage({super.key, required this.os, this.existing});
+  const RdoFormPage({
+    super.key,
+    required this.os,
+    this.existing,
+    this.initialDate,
+  });
 
   final SavedOs os;
   final SavedRdo? existing;
+
+  /// Dia escolhido antes de abrir o formulário (novo RDO).
+  final DateTime? initialDate;
 
   @override
   State<RdoFormPage> createState() => _RdoFormPageState();
@@ -46,6 +57,10 @@ class _RdoFormPageState extends State<RdoFormPage> {
   var _busy = false;
   late String _responsibleName;
   late ClientBaseContact _baseSigner;
+  late final String _draftKey;
+  Timer? _draftTimer;
+  var _draftDirty = false;
+  var _draftClosed = false;
 
   SavedOs get _os => FieldStore.instance.byId(widget.os.id) ?? widget.os;
 
@@ -211,7 +226,11 @@ class _RdoFormPageState extends State<RdoFormPage> {
   void initState() {
     super.initState();
     final existing = widget.existing;
-    _date = existing?.date ?? DateTime.now();
+    final chosen = widget.initialDate;
+    _date = existing?.date ??
+        (chosen == null
+            ? DateTime.now()
+            : DateTime(chosen.year, chosen.month, chosen.day));
     _clockIn = TextEditingController(text: existing?.clockIn ?? '');
     _lunchStart = TextEditingController(text: existing?.lunchStart ?? '');
     _lunchEnd = TextEditingController(text: existing?.lunchEnd ?? '');
@@ -227,6 +246,23 @@ class _RdoFormPageState extends State<RdoFormPage> {
     _leadCargoCtrl = TextEditingController(
       text: _leadCargo(_os, _responsibleName),
     );
+    _draftKey = RdoDraftStore.keyFor(
+      osId: widget.os.id,
+      existingId: existing?.id,
+      day: _date,
+    );
+    _fieldsSignature = _currentFieldsSignature;
+    for (final controller in [
+      _clockIn,
+      _lunchStart,
+      _lunchEnd,
+      _clockOut,
+      _description,
+      _notes,
+      _leadCargoCtrl,
+    ]) {
+      controller.addListener(_onFieldChanged);
+    }
     if (existing != null) {
       for (final file in existing.files) {
         final draft = DraftFile(
@@ -241,10 +277,145 @@ class _RdoFormPageState extends State<RdoFormPage> {
         }
       }
     }
+    unawaited(_restoreDraft());
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _scheduleDraft();
+  }
+
+  String _fieldsSignature = '';
+
+  String get _currentFieldsSignature => [
+    _clockIn.text,
+    _lunchStart.text,
+    _lunchEnd.text,
+    _clockOut.text,
+    _description.text,
+    _notes.text,
+    _leadCargoCtrl.text,
+  ].join('\u0001');
+
+  void _onFieldChanged() {
+    final signature = _currentFieldsSignature;
+    if (signature == _fieldsSignature) return;
+    _fieldsSignature = signature;
+    _scheduleDraft();
+  }
+
+  void _scheduleDraft() {
+    if (_draftClosed) return;
+    _draftDirty = true;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 700), _persistDraft);
+  }
+
+  RdoDraft _buildDraft() {
+    final lead = personFirstKey(_responsibleName);
+    final cargos = Map<String, String>.from(_cargoByPerson);
+    if (lead.isNotEmpty) cargos[lead] = _leadCargoCtrl.text.trim();
+    return RdoDraft(
+      date: _date,
+      step: _step,
+      clockIn: _clockIn.text,
+      lunchStart: _lunchStart.text,
+      lunchEnd: _lunchEnd.text,
+      clockOut: _clockOut.text,
+      description: _description.text,
+      notes: _notes.text,
+      responsibleName: _responsibleName,
+      absentKeys: _absentKeys.toList(),
+      cargoByPerson: cargos,
+      baseSigner: {
+        'name': _baseSigner.name,
+        'cargo': _baseSigner.cargo,
+        'email': _baseSigner.email,
+        'phone': _baseSigner.phone,
+      },
+      photos: [
+        for (final photo in _photos)
+          if (FieldStore.instance.bytesForDraft(photo) case final bytes?
+              when bytes.isNotEmpty)
+            RdoDraftPhoto(name: photo.name, label: photo.label, bytes: bytes),
+      ],
+    );
+  }
+
+  void _persistDraft() {
+    if (_draftClosed || !mounted) return;
+    unawaited(RdoDraftStore.save(_draftKey, _buildDraft()));
+  }
+
+  Future<void> _restoreDraft() async {
+    final draft = await RdoDraftStore.load(_draftKey);
+    if (draft == null || !mounted || _draftClosed) return;
+    setState(() {
+      _date = draft.date;
+      _step = draft.step.clamp(0, 2);
+      _clockIn.text = draft.clockIn;
+      _lunchStart.text = draft.lunchStart;
+      _lunchEnd.text = draft.lunchEnd;
+      _clockOut.text = draft.clockOut;
+      _description.text = draft.description;
+      _notes.text = draft.notes;
+      _absentKeys
+        ..clear()
+        ..addAll(draft.absentKeys);
+      _cargoByPerson.addAll(draft.cargoByPerson);
+      if (draft.responsibleName.trim().isNotEmpty) {
+        _responsibleName = draft.responsibleName;
+      }
+      _leadCargoCtrl.text = _leadCargo(_os, _responsibleName);
+      final signer = ClientBaseContact.fromJson(draft.baseSigner);
+      if (signer.hasName) _baseSigner = signer;
+      if (draft.photos.isNotEmpty) {
+        _photos
+          ..clear()
+          ..addAll([
+            for (final photo in draft.photos)
+              DraftFile(
+                name: photo.name,
+                kind: OsFileKind.photo,
+                bytes: photo.bytes,
+                label: photo.label,
+              ),
+          ]);
+      }
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor: GsTheme.navy,
+        duration: const Duration(seconds: 8),
+        content: Text(
+          'Recuperei o RDO de ${DateFormat('dd/MM/yyyy').format(draft.date)} '
+          'que você não terminou de salvar.',
+          style: const TextStyle(fontSize: 16),
+        ),
+        action: SnackBarAction(
+          label: 'Descartar',
+          textColor: GsTheme.brass,
+          onPressed: _discardDraft,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _discardDraft() async {
+    _draftClosed = true;
+    _draftTimer?.cancel();
+    await RdoDraftStore.clear(_draftKey);
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
+    _draftTimer?.cancel();
+    if (_draftDirty && !_draftClosed) {
+      unawaited(RdoDraftStore.save(_draftKey, _buildDraft()));
+    }
     _clockIn.dispose();
     _lunchStart.dispose();
     _lunchEnd.dispose();
@@ -550,6 +721,9 @@ class _RdoFormPageState extends State<RdoFormPage> {
         technicianCargos: teamCargos,
         baseSigner: _baseSigner,
       );
+      _draftClosed = true;
+      _draftTimer?.cancel();
+      await RdoDraftStore.clear(_draftKey);
       final entry = saved.rdos.where((item) => item.id == day.id).firstOrNull;
       final inDrive = entry == null
           ? Future.value(false)

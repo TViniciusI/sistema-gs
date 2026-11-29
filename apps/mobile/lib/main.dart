@@ -134,51 +134,58 @@ class _UpdateBanner extends StatelessWidget {
       listenable: AppUpdate.instance,
       builder: (context, _) {
         final update = AppUpdate.instance;
-        if (!update.available) return content;
+        // A posição do app na árvore não pode mudar quando a faixa aparece:
+        // senão o Navigator é recriado e a tela aberta (ex.: RDO) perde tudo.
         return Column(
           children: [
-            Material(
-              key: const Key('app-update-banner'),
-              color: GsTheme.brass,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.system_update_alt, color: Colors.black),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Nova versão ${update.newVersion} disponível. '
-                          'Atualize para ver os dados certos.',
-                          style: const TextStyle(
-                            color: Colors.black,
-                            fontWeight: FontWeight.w600,
+            if (update.available)
+              Material(
+                key: const Key('app-update-banner'),
+                color: GsTheme.brass,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.system_update_alt,
+                          color: Colors.black,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Nova versão ${update.newVersion} disponível. '
+                            'Atualize para ver os dados certos.',
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
-                      FilledButton(
-                        key: const Key('app-update-agora'),
-                        onPressed: AppReload.hardReload,
-                        style: FilledButton.styleFrom(
-                          // O tema estica o botão na largura toda; na faixa
-                          // isso esmagava o texto numa coluna de letras.
-                          minimumSize: const Size(0, 40),
-                          backgroundColor: GsTheme.navy,
-                          foregroundColor: Colors.white,
+                        FilledButton(
+                          key: const Key('app-update-agora'),
+                          onPressed: AppReload.hardReload,
+                          style: FilledButton.styleFrom(
+                            // O tema estica o botão na largura toda; na faixa
+                            // isso esmagava o texto numa coluna de letras.
+                            minimumSize: const Size(0, 40),
+                            backgroundColor: GsTheme.navy,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Atualizar'),
                         ),
-                        child: const Text('Atualizar'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ),
+              )
+            else
+              const SizedBox.shrink(),
             Expanded(
               child: MediaQuery.removePadding(
                 context: context,
-                removeTop: true,
+                removeTop: update.available,
                 child: content,
               ),
             ),
