@@ -1,5 +1,6 @@
 export {
   listCampoClients,
+  fetchCampoClientFresh,
   getCampoClient,
   createCampoClient,
   addCampoClientSystem,
@@ -12,6 +13,7 @@ export type {
 } from "./clients";
 export {
   listCampoOrders,
+  fetchCampoOrderFresh,
   getCampoOrder,
   resolveCampoOsNumber,
   saveCampoOrder,
@@ -131,6 +133,7 @@ export type {
 export {
   deleteCampoFluid,
   deleteCampoStandard,
+  fetchCampoCalibrationFull,
   getCampoCalibration,
   listCampoCalibrations,
   listCampoFluids,
@@ -166,3 +169,14 @@ export {
 export { sendCampoOsMail } from "./mail";
 export { pendingCatalogFromOrders } from "./catalog-review";
 export type { PendingCatalogItem } from "./catalog-review";
+export { loadOsCatalogCheck, rawOsSlots, slotJobResolver } from "./os-catalog";
+export {
+  applyCatalogFixes,
+  identityFromCatalog,
+  tagKey,
+} from "./os-catalog-check";
+export type {
+  CatalogInstrument,
+  OsCatalogCheck,
+  SlotCatalogIssue,
+} from "./os-catalog-check";

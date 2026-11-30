@@ -35,6 +35,9 @@ async function fetchCampoOrder(id: string): Promise<CampoOrder | null> {
   return os;
 }
 
+/** Sem cache: leitura antes de gravar correções. */
+export const fetchCampoOrderFresh = fetchCampoOrder;
+
 /** Detalhe da OS com cache curto + dedupe no request. */
 export const getCampoOrder = cache(async (id: string) => {
   const key = String(id || "").trim();

@@ -170,6 +170,9 @@ async function fetchCampoClient(id: string): Promise<CampoClient | null> {
   return parseClient(raw);
 }
 
+/** Sem cache: leitura antes de gravar correções. */
+export const fetchCampoClientFresh = fetchCampoClient;
+
 export const getCampoClient = cache(async (id: string) => {
   const key = String(id || "").trim();
   if (!key) return null;

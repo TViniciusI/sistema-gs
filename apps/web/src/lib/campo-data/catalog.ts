@@ -123,6 +123,18 @@ async function fetchCampoCalibration(
   );
 }
 
+/** Sem cache e sem cair na lista leve: leitura antes de regravar o job. */
+export async function fetchCampoCalibrationFull(
+  key: string,
+): Promise<CampoCalibration | null> {
+  const payload = await gateGet(
+    { action: "getcalib", id: key, n: key },
+    { withToken: false, timeoutMs: 60_000 },
+  );
+  if (payload?.ok !== true || !payload.calibration) return null;
+  return parseCalibration(payload.calibration);
+}
+
 /** Lê uma calibração completa (forceFull no gate). Fallback: lista leve. */
 export const getCampoCalibration = cache(async (idOrNumber: string) => {
   const key = text(idOrNumber);
