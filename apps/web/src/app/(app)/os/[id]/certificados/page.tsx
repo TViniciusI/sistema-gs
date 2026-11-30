@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  OsCatalogAlert,
+  type CatalogAlertItem,
+} from "@/components/certificados/os-catalog-alert";
 import { OsCertificadosBoard } from "@/components/certificados/os-certificados-board";
 import { OsDrivePanel } from "@/components/os/os-drive-panel";
 import { PageHeader } from "@/components/ui";
+import { getProfile } from "@/lib/auth";
 import {
   campoAppUrl,
   certificatesForOs,
@@ -11,6 +16,8 @@ import {
   groupCertificatesByKind,
   listCampoCalibrations,
   listCampoOsDriveFiles,
+  loadOsCatalogCheck,
+  rawOsSlots,
   resolveCampoOsNumber,
   stripDevTestPersonNames,
 } from "@/lib/campo-data";
@@ -45,6 +52,45 @@ export default async function OsCertificadosPage({
   const rows = certificatesForOs(os, calibrations);
   const groups = groupCertificatesByKind(rows);
   const withCalib = rows.filter((r) => r.hasCalibration).length;
+
+  const [catalog, profile] = await Promise.all([
+    loadOsCatalogCheck(os, calibrations),
+    getProfile(),
+  ]);
+  const canFix = profile?.role === "admin" || profile?.role === "office";
+  const rawById = new Map(rawOsSlots(os).map((s) => [text(s.id), s]));
+  const staleById = new Map(catalog.issues.map((i) => [i.slotId, i]));
+  const alertItems: CatalogAlertItem[] = catalog.issues.map((issue) => {
+    const inst = issue.replacement;
+    return {
+      slotId: issue.slotId,
+      certificateNumber: issue.certificateNumber,
+      kind: issue.kind,
+      hasCalibration: Boolean(issue.jobId),
+      product: issue.product,
+      oldLabel: [
+        issue.old.tag && `TAG ${issue.old.tag}`,
+        issue.old.serialNumber && `N/S ${issue.old.serialNumber}`,
+        issue.old.presetTag && `Preset ${issue.old.presetTag}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      newLabel: inst
+        ? [
+            inst.tag && `TAG ${inst.tag}`,
+            inst.serialNumber && `N/S ${inst.serialNumber}`,
+            [inst.system.tag, inst.system.assemblyTag && `Preset ${inst.system.assemblyTag}`]
+              .filter(Boolean)
+              .join(" / "),
+            inst.system.installLocation,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
+      action: issue.action,
+      summary: issue.summary,
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -101,6 +147,8 @@ export default async function OsCertificadosPage({
         </p>
       </section>
 
+      <OsCatalogAlert osId={os.id} items={alertItems} canFix={canFix} />
+
       <OsDrivePanel listing={driveListing} focus="certificates" />
 
       <OsCertificadosBoard
@@ -118,6 +166,8 @@ export default async function OsCertificadosPage({
               slot.certificateNumber || job?.number || "",
             );
             const raw = (job?.raw || {}) as Record<string, unknown>;
+            const slotRaw = rawById.get(slot.id) || {};
+            const stale = staleById.get(slot.id);
             return {
               slotId: slot.id,
               kind: slot.kind || group.kind,
@@ -138,6 +188,10 @@ export default async function OsCertificadosPage({
                 text(raw.technicianName) || text(raw.fieldTechnicianName),
               ),
               jobId: job?.id || "",
+              product: text(slotRaw.product) || text(raw.fluid),
+              systemTag: text(slotRaw.systemTag) || text(raw.systemTag),
+              presetTag: text(slotRaw.presetTag) || text(raw.presetTag),
+              staleCatalog: stale ? stale.summary : "",
             };
           }),
         }))}
