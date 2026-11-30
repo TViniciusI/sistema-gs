@@ -375,10 +375,18 @@ function systemPairs(ctx: BuildContext): Pair[] {
   }
   if (!isTempKind(job)) {
     const pt = pt100s(system)[0];
+    // O app esconde o PT100 só pelo N/S igual ao do job; cadastros que repetem
+    // o N/S do SKID em todos os instrumentos sumiam com o sensor do medidor.
+    const tagKey = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const sameTag =
+      !job.equipmentTag.trim() ||
+      (!!pt && tagKey(pt.tag) === tagKey(job.equipmentTag));
     const ptIsCalibrated =
       !!pt &&
-      pt.serialNumber.trim() !== "" &&
-      pt.serialNumber.trim() === job.serialNumber.trim();
+      ((!!pt.id && pt.id === job.equipmentId.trim()) ||
+        (pt.serialNumber.trim() !== "" &&
+          pt.serialNumber.trim() === job.serialNumber.trim() &&
+          sameTag));
     if (pt && !ptIsCalibrated && (pt.tag || pt.serialNumber)) {
       pairs.push(["Sensor de Temp. do Sistema", describe(pt)]);
     }
