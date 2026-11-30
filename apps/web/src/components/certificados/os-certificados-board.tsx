@@ -274,6 +274,14 @@ export function OsCertificadosBoard({
                   >
                     Detalhe / bancada
                   </Link>
+                  {item.hasCalibration ? (
+                    <Link
+                      href={`/os/${osId}/certificados/${encodeURIComponent(item.slotId)}/emitir`}
+                      className="rounded-xl border border-brass bg-white px-3.5 py-2 text-xs font-semibold text-navy hover:bg-paper"
+                    >
+                      Emitir certificado
+                    </Link>
+                  ) : null}
                   {item.hasPdf && item.pdfUrl ? (
                     <a
                       href={item.pdfUrl}
