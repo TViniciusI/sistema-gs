@@ -1,7 +1,14 @@
 import { digitsOnly, formatCnpj } from "@gs/shared";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { bumpCampoCache, cachedList, CAMPO_TAGS } from "./cache";
+import {
+  bumpCampoCache,
+  cachedList,
+  CAMPO_TAGS,
+  orWhenUnavailable,
+  requireGateOk,
+  requireGatePayload,
+} from "./cache";
 import { gateGet, gatePost } from "./gate";
 import { parseClient } from "./parse";
 import type { CampoClient, CampoClientSystem } from "./types";
@@ -62,7 +69,9 @@ function normalizeSites(sites: string | string[] | undefined): string[] {
     .filter(Boolean);
 }
 
-function systemToRecord(input: CampoClientSystemInput): Record<string, unknown> {
+function systemToRecord(
+  input: CampoClientSystemInput,
+): Record<string, unknown> {
   return {
     id: input.id?.trim() || newSystemId(),
     systemType: input.systemType.trim(),
@@ -88,7 +97,10 @@ async function pushClientRecord(
   const name = String(record.name || "").trim();
   if (!name) return { ok: false, error: "Informe o nome / razão social." };
   const cnpjDigits = digitsOnly(String(record.cnpj || ""));
-  const cnpj = cnpjDigits.length === 14 ? formatCnpj(cnpjDigits) : String(record.cnpj || "");
+  const cnpj =
+    cnpjDigits.length === 14
+      ? formatCnpj(cnpjDigits)
+      : String(record.cnpj || "");
 
   const systems = Array.isArray(record.systems) ? record.systems : [];
   const equipment = Array.isArray(record.equipment) ? record.equipment : [];
@@ -149,38 +161,49 @@ export const listCampoClients = cachedList(
   "listCampoClients",
   [CAMPO_TAGS.clients],
   async (): Promise<CampoClient[]> => {
-    const payload = await gateGet(
-      { action: "listclients" },
-      { withToken: false, timeoutMs: 45_000 },
+    const payload = requireGateOk(
+      await gateGet(
+        { action: "listclients" },
+        { withToken: false, timeoutMs: 45_000 },
+      ),
+      "listclients",
     );
-    if (!payload || payload.ok !== true) return [];
     const list = Array.isArray(payload.clients) ? payload.clients : [];
     return list.map(parseClient).filter(Boolean) as CampoClient[];
   },
+  undefined,
+  () => [],
 );
 
-async function fetchCampoClient(id: string): Promise<CampoClient | null> {
-  const payload = await gateGet(
-    { action: "getclient", id },
-    { withToken: false, timeoutMs: 60_000 },
+async function loadCampoClient(id: string): Promise<CampoClient | null> {
+  const payload = requireGatePayload(
+    await gateGet(
+      { action: "getclient", id },
+      { withToken: false, timeoutMs: 60_000 },
+    ),
+    "getclient",
   );
-  if (!payload || payload.ok !== true) return null;
+  if (payload.ok !== true) return null;
   const raw =
-    payload.client ?? (Array.isArray(payload.clients) ? payload.clients[0] : null);
+    payload.client ??
+    (Array.isArray(payload.clients) ? payload.clients[0] : null);
   return parseClient(raw);
 }
 
 /** Sem cache: leitura antes de gravar correções. */
-export const fetchCampoClientFresh = fetchCampoClient;
+export const fetchCampoClientFresh = (id: string) =>
+  orWhenUnavailable(() => loadCampoClient(id), null);
 
 export const getCampoClient = cache(async (id: string) => {
   const key = String(id || "").trim();
   if (!key) return null;
-  return unstable_cache(
-    () => fetchCampoClient(key),
-    ["getCampoClient", key],
-    { revalidate: 45, tags: [CAMPO_TAGS.clients] },
-  )();
+  return orWhenUnavailable(
+    unstable_cache(() => loadCampoClient(key), ["getCampoClient", key], {
+      revalidate: 45,
+      tags: [CAMPO_TAGS.clients],
+    }),
+    null,
+  );
 });
 
 /** Cria cliente novo na mesma planilha/Drive do GS Campo (`saveclient`). */
@@ -195,9 +218,7 @@ export async function createCampoClient(
   }
 
   const existing = await listCampoClients();
-  const duplicate = existing.find(
-    (c) => digitsOnly(c.cnpj) === cnpjDigits,
-  );
+  const duplicate = existing.find((c) => digitsOnly(c.cnpj) === cnpjDigits);
   if (duplicate) {
     return {
       ok: false,
@@ -210,9 +231,7 @@ export async function createCampoClient(
   const systems = (input.systems || []).map(systemToRecord);
   const sites = normalizeSites(input.sites);
   const primaryType =
-    input.systemType?.trim() ||
-    String(systems[0]?.systemType || "") ||
-    "";
+    input.systemType?.trim() || String(systems[0]?.systemType || "") || "";
 
   const record: Record<string, unknown> = {
     id,
