@@ -15,6 +15,7 @@ const GROUPS = [
     label: "Operação",
     items: [
       { href: "/os", label: "Ordens de serviço", icon: Icons.clipboard },
+      { href: "/propostas", label: "Propostas", icon: Icons.clipboard },
       { href: "/arquivos", label: "Arquivos / Drive", icon: Icons.clipboard },
       { href: "/clientes", label: "Clientes e sistemas", icon: Icons.building },
       { href: "/equipe", label: "Funcionários", icon: Icons.users },
