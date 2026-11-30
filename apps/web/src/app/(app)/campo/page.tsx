@@ -5,7 +5,7 @@ const CAMPO_URL =
   process.env.NEXT_PUBLIC_CAMPO_URL?.trim() || "https://gs-campo.netlify.app";
 
 /** Versão publicada no monorepo (apps/mobile). O PWA precisa bater com isto. */
-const CAMPO_EXPECTED_VERSION = "1.2.100";
+const CAMPO_EXPECTED_VERSION = "1.2.103";
 
 export default function CampoPage() {
   return (
@@ -22,7 +22,7 @@ export default function CampoPage() {
             RDO, fotos, assinatura e envio no aparelho do técnico — sem misturar
             com o fluxo de escritório. Build atual do repositório:{" "}
             <strong className="font-medium text-navy">
-              {CAMPO_EXPECTED_VERSION}+293
+              {CAMPO_EXPECTED_VERSION}+296
             </strong>
             .
           </p>

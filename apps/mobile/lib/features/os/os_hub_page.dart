@@ -73,6 +73,7 @@ class _OsHubPageState extends State<OsHubPage> {
         widget.osId,
         jobs: CalibrationStore.instance.items,
       );
+      await _relinkStaleCertificates();
       await _detachForeignCertificateNumbers();
       await _applyIntegrityGuards();
       final os = _os;
@@ -133,6 +134,30 @@ class _OsHubPageState extends State<OsHubPage> {
     }
     _techEmails.dispose();
     super.dispose();
+  }
+
+  /// Certificados presos no instrumento de antes do recadastro do cliente
+  /// passam para o cadastro atual que o slot já religou.
+  Future<void> _relinkStaleCertificates() async {
+    final os = _os;
+    if (os == null || os.calibrationSlots.isEmpty) return;
+    final client = ClientStore.instance.findMatch(
+      cnpj: os.rdo.cnpj,
+      name: os.rdo.client,
+    );
+    if (client == null || client.equipment.isEmpty) return;
+    final catalogIds = {for (final item in client.equipment) item.id};
+    for (final slot in os.calibrationSlots) {
+      final job = _linkedJob(os, slot);
+      if (job == null) continue;
+      final patched = relinkCalibrationJobToCatalog(
+        job: job,
+        slot: slot,
+        catalogIds: catalogIds,
+      );
+      if (patched == null) continue;
+      await CalibrationStore.instance.save(patched);
+    }
   }
 
   /// Se o slot usa nº de certificado que já pertence a outra OS, gera nº novo
