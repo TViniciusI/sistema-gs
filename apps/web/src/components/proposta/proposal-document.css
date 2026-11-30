@@ -1,0 +1,569 @@
+/*
+ * Proposta técnica comercial — mesmo layout do book GS (capa escura, páginas
+ * creme com faixas douradas, barras escuras e tabelas douradas).
+ * Em tela é uma folha A4 contínua; ao imprimir, a capa ocupa uma página e o
+ * corpo flui com cabeçalho e rodapé repetidos em todas as páginas.
+ */
+
+.proposal-doc {
+  --pp-dark: #2b2b2b;
+  --pp-dark-soft: #3a3a3a;
+  --pp-gold: #e0a83a;
+  --pp-gold-light: #f1a93a;
+  --pp-bg: #fcfbf8;
+  --pp-panel: #f6f1e8;
+  --pp-row: #f4efe6;
+  --pp-muted: #6b6560;
+  --pp-line: #2e2c28;
+
+  position: relative;
+  width: 210mm;
+  margin: 0 auto;
+  background: var(--pp-bg);
+  color: var(--pp-dark);
+  font-family: var(--font-sans), "IBM Plex Sans", ui-sans-serif, system-ui;
+  font-size: 8.6pt;
+  line-height: 1.42;
+  box-shadow: 0 12px 32px rgba(12, 31, 51, 0.12);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.proposal-doc * {
+  box-sizing: border-box;
+}
+
+/* ---------- capa ---------- */
+
+.proposal-cover {
+  position: relative;
+  z-index: 2;
+  height: 297mm;
+  width: 100%;
+  overflow: hidden;
+  background: var(--pp-dark);
+  color: #fff;
+  padding: 40pt 168pt 44pt 84pt;
+  break-after: page;
+  page-break-after: always;
+}
+
+.proposal-cover .pp-strip-l,
+.proposal-cover .pp-strip-r {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.proposal-cover .pp-strip-l {
+  left: 0;
+  width: 12%;
+  background-image: url("/proposta/cover_left.jpg");
+}
+
+.proposal-cover .pp-strip-r {
+  right: 0;
+  width: 26%;
+  background-image: url("/proposta/cover_right.jpg");
+}
+
+.proposal-cover-logo {
+  height: 52pt;
+  width: auto;
+  display: block;
+}
+
+.proposal-cover-rule {
+  width: 34pt;
+  height: 2.4pt;
+  background: var(--pp-gold);
+  margin-top: 74pt;
+}
+
+.proposal-cover-title {
+  margin: 14pt 0 0;
+  font-size: 27pt;
+  line-height: 1.22;
+  font-weight: 700;
+  letter-spacing: 1.6pt;
+  text-transform: uppercase;
+}
+
+.proposal-cover-title span {
+  display: block;
+}
+
+.proposal-cover-title .accent {
+  color: var(--pp-gold);
+}
+
+.proposal-cover-sub {
+  margin-top: 14pt;
+  font-size: 9pt;
+  color: #e6e1d8;
+}
+
+.proposal-cover-cert {
+  margin-top: 6pt;
+  font-size: 8pt;
+  font-weight: 700;
+  color: var(--pp-gold);
+}
+
+.proposal-cover-label {
+  margin-top: 16pt;
+  font-size: 6pt;
+  font-weight: 700;
+  letter-spacing: 1.2pt;
+  text-transform: uppercase;
+  color: var(--pp-gold);
+}
+
+.proposal-cover-value {
+  margin-top: 2pt;
+  font-size: 8.4pt;
+  font-weight: 700;
+}
+
+/* ---------- corpo ---------- */
+
+.proposal-body {
+  position: relative;
+}
+
+.proposal-strips {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.proposal-strips .pp-strip-l,
+.proposal-strips .pp-strip-r {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  background-size: 100% 297mm;
+}
+
+.proposal-strips .pp-strip-l {
+  left: 0;
+  width: 12%;
+  background-image: url("/proposta/inner_left.jpg");
+}
+
+.proposal-strips .pp-strip-r {
+  right: 0;
+  width: 26%;
+  background-image: url("/proposta/inner_right.jpg");
+}
+
+.proposal-flow {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.proposal-flow > tbody > tr > td {
+  padding: 0 112pt 0 56pt;
+  vertical-align: top;
+}
+
+.proposal-spacer-head,
+.proposal-spacer-foot {
+  display: none;
+}
+
+.pp-running-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 74pt;
+  padding: 22pt 125pt 0 56pt;
+}
+
+.pp-running-header .logo {
+  display: flex;
+  align-items: center;
+  gap: 10pt;
+}
+
+.pp-running-header .logo img {
+  height: 44pt;
+  width: auto;
+}
+
+.pp-running-header .logo i {
+  display: block;
+  width: 26pt;
+  height: 1.8pt;
+  background: var(--pp-gold);
+}
+
+.pp-stamp {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6pt;
+  line-height: 1.5;
+}
+
+.pp-stamp b {
+  font-size: 6.5pt;
+  letter-spacing: 0.55pt;
+  color: var(--pp-gold);
+}
+
+.pp-stamp span {
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--pp-dark);
+}
+
+.pp-running-footer {
+  position: relative;
+  z-index: 1;
+  padding: 24pt 112pt 34pt 56pt;
+}
+
+.pp-running-footer .bars {
+  display: flex;
+  align-items: center;
+  gap: 2pt;
+}
+
+.pp-running-footer .bars i {
+  display: block;
+  height: 1.1pt;
+  background: var(--pp-gold);
+}
+
+.pp-running-footer .bars i:nth-child(1) {
+  width: 10pt;
+}
+
+.pp-running-footer .bars i:nth-child(2) {
+  width: 16pt;
+}
+
+.pp-running-footer .bars i:nth-child(3) {
+  flex: 1;
+  height: 3.2pt;
+}
+
+.pp-running-footer .cols {
+  display: flex;
+  gap: 10pt;
+  margin-top: 6pt;
+  font-size: 7pt;
+  color: var(--pp-muted);
+}
+
+.pp-running-footer .cols .addr {
+  flex: 1;
+}
+
+.pp-running-footer .cols .contact {
+  text-align: right;
+  color: var(--pp-dark);
+}
+
+.pp-running-footer .cols .contact b {
+  display: block;
+}
+
+/* ---------- blocos ---------- */
+
+.pp-section-title {
+  margin: 12pt 0 6pt;
+  padding: 3.2pt 8pt;
+  background: var(--pp-dark);
+  color: var(--pp-gold);
+  font-size: 7.4pt;
+  font-weight: 700;
+  letter-spacing: 1.3pt;
+  text-transform: uppercase;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.pp-sub {
+  margin: 10pt 0 4pt;
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--pp-dark);
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.pp-para {
+  margin: 0 0 6pt;
+  text-align: justify;
+}
+
+.pp-pairs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14pt;
+  row-gap: 5pt;
+}
+
+.pp-pair dt {
+  font-size: 6.2pt;
+  font-weight: 700;
+  letter-spacing: 0.9pt;
+  text-transform: uppercase;
+  color: var(--pp-gold);
+}
+
+.pp-pair dd {
+  margin: 0;
+  font-size: 9pt;
+  color: var(--pp-dark);
+  min-height: 12pt;
+  overflow-wrap: anywhere;
+}
+
+.pp-company-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6pt;
+  margin-bottom: 6pt;
+}
+
+.pp-company-line small {
+  font-size: 8pt;
+  color: var(--pp-gold);
+}
+
+.pp-company-line strong {
+  font-size: 12pt;
+}
+
+.pp-about {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  gap: 14pt;
+  margin: 14pt 0 6pt;
+}
+
+.pp-about h3 {
+  margin: 0;
+  font-size: 15pt;
+  line-height: 1.18;
+  letter-spacing: 0.4pt;
+  text-transform: uppercase;
+}
+
+.pp-about .dots {
+  display: flex;
+  gap: 3pt;
+  margin-top: 10pt;
+}
+
+.pp-about .dots i {
+  display: block;
+  width: 3.4pt;
+  height: 3.4pt;
+  background: var(--pp-gold);
+}
+
+.pp-statement {
+  margin: 0 0 7pt;
+  padding: 7pt 10pt;
+  background: var(--pp-panel);
+  border-left: 2.2pt solid var(--pp-gold);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.pp-statement h4 {
+  margin: 0 0 3pt;
+  font-size: 7.4pt;
+  font-weight: 700;
+  letter-spacing: 1.4pt;
+  text-transform: uppercase;
+  color: var(--pp-gold);
+}
+
+.pp-statement p {
+  margin: 0;
+  text-align: justify;
+}
+
+.pp-list {
+  margin: 0 0 6pt;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-list li {
+  position: relative;
+  padding-left: 14pt;
+  margin-bottom: 3pt;
+  text-align: justify;
+}
+
+.pp-list li::before {
+  content: "";
+  position: absolute;
+  left: 2pt;
+  top: 3.4pt;
+  width: 4.6pt;
+  height: 4.6pt;
+  background: var(--pp-gold);
+}
+
+.pp-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 6pt;
+  font-size: 8pt;
+  break-inside: auto;
+}
+
+.pp-table th {
+  padding: 4pt 5pt;
+  background: var(--pp-gold);
+  color: var(--pp-dark);
+  font-weight: 700;
+  text-align: center;
+  border: 0.5pt solid var(--pp-line);
+}
+
+.pp-table td {
+  padding: 3.4pt 5pt;
+  border: 0.5pt solid var(--pp-line);
+  vertical-align: top;
+}
+
+.pp-table tbody tr:nth-child(odd) td {
+  background: var(--pp-bg);
+}
+
+.pp-table tbody tr:nth-child(even) td {
+  background: var(--pp-row);
+}
+
+.pp-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.pp-table .num {
+  text-align: right;
+}
+
+.pp-table .ctr {
+  text-align: center;
+}
+
+.pp-keep {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.pp-signature {
+  margin-top: 26pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.pp-signature .rule {
+  width: 190pt;
+  border-top: 0.8pt solid var(--pp-dark);
+  margin: 26pt 0 6pt;
+}
+
+.pp-signature .name {
+  font-size: 10.5pt;
+  font-weight: 700;
+}
+
+.pp-signature .role {
+  font-size: 8pt;
+  color: var(--pp-muted);
+}
+
+.pp-signature .meta {
+  display: flex;
+  gap: 60pt;
+  margin-top: 12pt;
+}
+
+/* ---------- impressão ---------- */
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html:has(.proposal-doc),
+  body:has(.proposal-doc) {
+    background: #fcfbf8 !important;
+    background-image: none !important;
+  }
+
+  body:has(.proposal-doc) main {
+    padding: 0 !important;
+  }
+
+  body:has(.proposal-doc) div.sticky {
+    display: none !important;
+  }
+
+  body:has(.proposal-doc) .page-enter {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .proposal-doc {
+    margin: 0;
+    box-shadow: none;
+  }
+
+  .proposal-strips .pp-strip-l,
+  .proposal-strips .pp-strip-r {
+    position: fixed;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+  }
+
+  .proposal-strips {
+    position: static;
+  }
+
+  .pp-running-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 210mm;
+  }
+
+  .pp-running-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 210mm;
+    padding-top: 0;
+  }
+
+  .proposal-spacer-head {
+    display: block;
+    height: 30mm;
+  }
+
+  .proposal-spacer-foot {
+    display: block;
+    height: 26mm;
+  }
+}
