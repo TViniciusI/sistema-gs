@@ -14,7 +14,7 @@ export type ProposalSystemRow = {
   system: string;
   product: string;
   quantity: number;
-  /** Vazões em L/min — não existe na OS, o escritório preenche. */
+  /** Vazões em L/min — não existe no cadastro, o escritório preenche. */
   flow: string;
 };
 
@@ -35,8 +35,7 @@ export type ProposalCounts = {
 };
 
 export type ProposalDraft = {
-  osId: string;
-  osNumber: string;
+  clientId: string;
   number: string;
   revision: string;
   /** ISO `YYYY-MM-DD` */

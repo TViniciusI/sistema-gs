@@ -36,30 +36,53 @@ const SERVICE_KINDS = [
 
 const initialState: CreateOsState = {};
 
+function fieldsFromClient(found: OsClientOption | undefined) {
+  const place = found ? [found.city, found.state].filter(Boolean).join(" / ") : "";
+  return {
+    client: found?.name ?? "",
+    cnpj: found?.cnpj ?? "",
+    baseName: found?.baseName ?? "",
+    baseCargo: found?.baseCargo ?? "",
+    baseEmail: found?.baseEmail ?? "",
+    basePhone: found?.basePhone ?? "",
+    site: found ? found.sites[0] || place : "",
+    systemType: found?.systems.find((item) => item.systemType)?.systemType ?? "",
+  };
+}
+
 export function OsCreateForm({
   clients,
   technicians,
+  initialClientId = "",
+  proposalNumber = "",
+  initialName = "",
+  initialCnpj = "",
 }: {
   clients: OsClientOption[];
   technicians: OsTechOption[];
+  initialClientId?: string;
+  proposalNumber?: string;
+  initialName?: string;
+  initialCnpj?: string;
 }) {
+  const initial = fieldsFromClient(clients.find((c) => c.id === initialClientId));
   const [state, formAction] = useActionState(createCampoOs, initialState);
   const [pending, startTransition] = useTransition();
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initial.client ? initialClientId : "");
   const [number, setNumber] = useState("");
   const [startsAt, setStartsAt] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
-  const [cnpj, setCnpj] = useState("");
-  const [client, setClient] = useState("");
-  const [site, setSite] = useState("");
-  const [systemType, setSystemType] = useState("");
+  const [cnpj, setCnpj] = useState(initial.cnpj || initialCnpj);
+  const [client, setClient] = useState(initial.client || initialName);
+  const [site, setSite] = useState(initial.site);
+  const [systemType, setSystemType] = useState(initial.systemType);
   const [serviceKind, setServiceKind] = useState("calibracao");
   const [serviceOther, setServiceOther] = useState("");
-  const [baseName, setBaseName] = useState("");
-  const [baseCargo, setBaseCargo] = useState("");
-  const [baseEmail, setBaseEmail] = useState("");
-  const [basePhone, setBasePhone] = useState("");
+  const [baseName, setBaseName] = useState(initial.baseName);
+  const [baseCargo, setBaseCargo] = useState(initial.baseCargo);
+  const [baseEmail, setBaseEmail] = useState(initial.baseEmail);
+  const [basePhone, setBasePhone] = useState(initial.basePhone);
   const [selected, setSelected] = useState<string[]>([]);
 
   const selectedClient = useMemo(
@@ -109,6 +132,13 @@ export function OsCreateForm({
           className="rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
         >
           {state.error}
+        </div>
+      ) : null}
+
+      {proposalNumber ? (
+        <div className="rounded-2xl border border-brass/30 bg-brass/10 px-4 py-3 text-sm text-navy">
+          Proposta <strong>{proposalNumber}</strong> aprovada pelo cliente.
+          Dados do cliente já preenchidos.
         </div>
       ) : null}
 

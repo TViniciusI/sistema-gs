@@ -9,7 +9,17 @@ import { OsCreateForm } from "./os-create-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function NovaOsPage() {
+export default async function NovaOsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    cliente?: string;
+    proposta?: string;
+    nome?: string;
+    cnpj?: string;
+  }>;
+}) {
+  const query = await searchParams;
   const [clients, users] = await Promise.all([
     listCampoClients(),
     listCampoUsers(),
@@ -61,7 +71,14 @@ export default async function NovaOsPage() {
           </Link>
         }
       />
-      <OsCreateForm clients={clientOptions} technicians={technicians} />
+      <OsCreateForm
+        clients={clientOptions}
+        technicians={technicians}
+        initialClientId={query.cliente ?? ""}
+        proposalNumber={query.proposta ?? ""}
+        initialName={query.nome ?? ""}
+        initialCnpj={query.cnpj ?? ""}
+      />
     </div>
   );
 }

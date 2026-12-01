@@ -263,7 +263,6 @@ function ClientAndScope({ draft }: { draft: ProposalDraft }) {
             ["Solicitante", draft.requester],
             ["Telefone", draft.phone],
             ["E-mail", draft.email],
-            ["Ordem de Serviço", draft.osNumber],
           ]}
         />
       </div>

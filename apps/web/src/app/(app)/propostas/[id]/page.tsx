@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { ProposalEditor } from "@/components/proposta/proposal-editor";
+import { getCampoClient } from "@/lib/campo-data";
 import {
-  getCampoClient,
-  getCampoOrder,
-  listCampoClients,
-} from "@/lib/campo-data";
-import { buildProposalSeed, findClientForOrder } from "@/lib/proposta/seed";
+  AD_HOC_CLIENT_ID,
+  blankProposalSeed,
+  buildProposalSeed,
+} from "@/lib/proposta/seed";
 
 export const dynamic = "force-dynamic";
 
@@ -16,27 +16,25 @@ export default async function PropostaPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const order = await getCampoOrder(id);
-  if (!order) notFound();
-
-  const clients = await listCampoClients().catch(() => []);
-  const match = findClientForOrder(order, clients);
-  const client = match ? ((await getCampoClient(match.id)) ?? match) : null;
-  const seed = buildProposalSeed(
-    order,
-    client,
-    new Intl.DateTimeFormat("sv-SE", {
-      timeZone: "America/Sao_Paulo",
-    }).format(new Date()),
-  );
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+  const adHoc = id === AD_HOC_CLIENT_ID;
+  const client = adHoc ? null : await getCampoClient(id);
+  if (!adHoc && !client) notFound();
+  const seed = client ? buildProposalSeed(client, today) : blankProposalSeed(today);
 
   return (
     <div>
       <div className="no-print">
         <PageHeader
           eyebrow="Propostas"
-          title={`Proposta · OS GS ${order.number}`}
-          description="Dados da OS e do cliente já preenchidos. Complete vazões e valores e imprima no layout do book GS."
+          title={client ? `Proposta · ${client.name}` : "Nova proposta avulsa"}
+          description={
+            client
+              ? "Dados do cliente já preenchidos. Complete vazões e valores, imprima no layout do book GS e, com a aprovação do cliente, gere a OS."
+              : "Proposta sem cadastro prévio: preencha os dados do cliente, imprima no layout do book GS e, com a aprovação, gere a OS."
+          }
         />
       </div>
       <ProposalEditor seed={seed} />
