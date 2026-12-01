@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useMemo,
@@ -26,10 +27,10 @@ import {
   type ProposalSystemRow,
   type ServiceMode,
 } from "@/lib/proposta/model";
-import type { ProposalSeed } from "@/lib/proposta/seed";
+import { AD_HOC_CLIENT_ID, type ProposalSeed } from "@/lib/proposta/seed";
 import { ProposalDocument } from "./proposal-document";
 
-const STORAGE_PREFIX = "gs-proposta:v1:";
+const STORAGE_PREFIX = "gs-proposta:v2:";
 
 const inputClass =
   "w-full rounded-xl border border-navy/10 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-brass";
@@ -146,12 +147,12 @@ function SmallButton({
   );
 }
 
-function loadSaved(osId: string): ProposalDraft | null {
+function loadSaved(clientId: string): ProposalDraft | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + osId);
+    const raw = window.localStorage.getItem(STORAGE_PREFIX + clientId);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ProposalDraft>;
-    if (!parsed || parsed.osId !== osId || !Array.isArray(parsed.items)) {
+    if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
       return null;
     }
     return parsed as ProposalDraft;
@@ -182,7 +183,8 @@ export function ProposalEditor({ seed }: { seed: ProposalSeed }) {
 }
 
 function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
-  const [saved] = useState(() => loadSaved(seed.osId));
+  const router = useRouter();
+  const [saved] = useState(() => loadSaved(seed.clientId));
   const [draft, setDraft] = useState<ProposalDraft>(
     () => saved ?? draftFromSeed(seed),
   );
@@ -192,13 +194,13 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   useEffect(() => {
     try {
       window.localStorage.setItem(
-        STORAGE_PREFIX + seed.osId,
+        STORAGE_PREFIX + seed.clientId,
         JSON.stringify(draft),
       );
     } catch {
       /* armazenamento cheio ou bloqueado: a proposta continua na tela */
     }
-  }, [draft, seed.osId]);
+  }, [draft, seed.clientId]);
 
   const patch = (changes: Partial<ProposalDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
@@ -262,17 +264,34 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   const subtotal = useMemo(() => proposalSubtotal(draft), [draft]);
   const total = useMemo(() => proposalTotal(draft), [draft]);
 
-  const resetFromOs = () => {
+  const resetFromClient = () => {
     if (
       !window.confirm(
-        "Refazer a proposta com os dados da OS? O que você editou será perdido.",
+        "Refazer a proposta com os dados do cadastro do cliente? O que você editou será perdido.",
       )
     ) {
       return;
     }
-    window.localStorage.removeItem(STORAGE_PREFIX + seed.osId);
+    window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
     setDraft(draftFromSeed(seed));
     setRestored(false);
+  };
+
+  const approve = () => {
+    if (
+      !window.confirm(
+        "O cliente aprovou esta proposta? Vamos abrir a nova OS com os dados dele.",
+      )
+    ) {
+      return;
+    }
+    const query = new URLSearchParams({
+      proposta: draft.number,
+      ...(seed.clientId === AD_HOC_CLIENT_ID
+        ? { nome: draft.clientName, cnpj: draft.cnpj }
+        : { cliente: seed.clientId }),
+    });
+    router.push(`/os/nova?${query.toString()}`);
   };
 
   const print = () => {
@@ -289,14 +308,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
           ← Propostas
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`/os/${seed.osId}`}
-            className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm font-medium text-navy hover:bg-paper"
-          >
-            Abrir OS GS {seed.osNumber}
-          </Link>
-          <SmallButton onClick={resetFromOs}>
-            Refazer com dados da OS
+          <SmallButton onClick={resetFromClient}>
+            Refazer com dados do cliente
           </SmallButton>
           <button
             type="button"
@@ -306,6 +319,25 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
             Imprimir / salvar PDF
           </button>
         </div>
+      </div>
+
+      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-white px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold text-navy">
+            Aprovação do cliente
+          </p>
+          <p className="text-xs text-navy/55">
+            Envie a proposta ao cliente. Só depois da aprovação gere a OS, já
+            com os dados dele preenchidos.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={approve}
+          className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+        >
+          Cliente aprovou — gerar OS
+        </button>
       </div>
 
       <div className="no-print mb-5 flex flex-wrap items-center gap-3">
@@ -334,7 +366,7 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
         <p className="text-xs text-navy/50">
           {restored
             ? "Rascunho recuperado deste navegador."
-            : "Preenchida com os dados da OS."}{" "}
+            : "Preenchida com o cadastro do cliente."}{" "}
           Alterações ficam salvas neste navegador.
         </p>
       </div>
@@ -376,11 +408,11 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
               </Field>
             </Grid>
             <p className="text-xs text-navy/50">
-              Ordem de serviço: GS {draft.osNumber}
+              A OS só é criada depois que o cliente aprovar a proposta.
             </p>
           </Card>
 
-          <Card title="Cliente" hint="Vem da OS e do cadastro do cliente.">
+          <Card title="Cliente" hint="Vem do cadastro do cliente.">
             <Field label="Cliente">
               <TextInput
                 value={draft.clientName}
@@ -502,11 +534,11 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
         <div className="space-y-4">
           <Card
             title="Sistemas e produtos"
-            hint="Vêm dos medidores da OS. Preencha a vazão (L/min) de cada sistema."
+            hint="Vêm dos medidores do cadastro do cliente. Preencha a vazão (L/min) de cada sistema."
           >
             {draft.systems.length === 0 ? (
               <p className="text-sm text-navy/50">
-                Nenhum sistema encontrado na OS.
+                Nenhum medidor encontrado no cadastro do cliente.
               </p>
             ) : null}
             {draft.systems.map((row) => (

@@ -28,54 +28,6 @@ export function newRowId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${rowCounter}`;
 }
 
-function planFromSlots(seed: ProposalSeed) {
-  const counts: ProposalCounts = {
-    meters: 0,
-    pt100: 0,
-    meshes: 0,
-    densimeters: 0,
-  };
-  const groups = new Map<string, ProposalSystemRow>();
-  for (const slot of seed.slots) {
-    switch (slot.kind) {
-      case "volumetric":
-      case "volumetricInverted": {
-        counts.meters += 1;
-        const system = firstFilled(
-          slot.systemTag,
-          slot.installLocation,
-          slot.systemType,
-          "Sistema",
-        );
-        const key = `${system}|${slot.product}`.toLowerCase();
-        const existing = groups.get(key);
-        if (existing) existing.quantity += 1;
-        else
-          groups.set(key, {
-            id: newRowId("sys"),
-            system,
-            product: slot.product,
-            quantity: 1,
-            flow: "",
-          });
-        break;
-      }
-      case "temperature":
-        counts.pt100 += 1;
-        break;
-      case "temperatureMesh":
-        counts.meshes += 1;
-        break;
-      case "density":
-        counts.densimeters += 1;
-        break;
-      default:
-        break;
-    }
-  }
-  return { counts, rows: [...groups.values()] };
-}
-
 function planFromClient(seed: ProposalSeed) {
   const counts: ProposalCounts = {
     meters: 0,
@@ -84,7 +36,7 @@ function planFromClient(seed: ProposalSeed) {
     densimeters: 0,
   };
   const rows: ProposalSystemRow[] = [];
-  for (const system of seed.client?.systems ?? []) {
+  for (const system of seed.client.systems) {
     counts.meters += system.meters;
     counts.pt100 += system.pt100;
     counts.meshes += system.meshes;
@@ -103,12 +55,7 @@ function planFromClient(seed: ProposalSeed) {
 }
 
 function planFor(seed: ProposalSeed) {
-  if (seed.slots.length > 0) return planFromSlots(seed);
-  if (seed.client) return planFromClient(seed);
-  return {
-    counts: { meters: 0, pt100: 0, meshes: 0, densimeters: 0 },
-    rows: [] as ProposalSystemRow[],
-  };
+  return planFromClient(seed);
 }
 
 function defaultMode(id: ServiceId, counts: ProposalCounts): ServiceMode {
@@ -140,7 +87,7 @@ function defaultScope(
   if (counts.densimeters > 0) parts.push("calibração de densidade");
   const what =
     parts.length === 0
-      ? seed.service || "Serviço de calibração"
+      ? "Serviço de calibração"
       : `Serviço de ${parts.join(", ")}`;
   const where = seed.systemType
     ? `do ${seed.systemType}`
@@ -197,8 +144,8 @@ function defaultItems(counts: ProposalCounts): ProposalItem[] {
 }
 
 /**
- * Monta a proposta já preenchida com o que a OS (e o cadastro do cliente)
- * sabem. O que a OS não sabe — vazões, valores — fica em branco para o
+ * Monta a proposta já preenchida com o cadastro do cliente. O que o
+ * cadastro não sabe — vazões, valores — fica em branco para o
  * escritório completar.
  */
 export function draftFromSeed(seed: ProposalSeed): ProposalDraft {
@@ -214,9 +161,8 @@ export function draftFromSeed(seed: ProposalSeed): ProposalDraft {
   }));
 
   return {
-    osId: seed.osId,
-    osNumber: seed.osNumber,
-    number: seed.osNumber.trim(),
+    clientId: seed.clientId,
+    number: `P-${seed.today.replace(/-/g, "")}`,
     revision: "01",
     issueDate: seed.today,
     validUntil: addDaysIso(seed.today, 14),

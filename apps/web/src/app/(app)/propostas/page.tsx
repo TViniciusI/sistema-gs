@@ -1,27 +1,28 @@
 import { PageHeader } from "@/components/ui";
-import { listCampoOrders } from "@/lib/campo-data";
+import { listCampoClients } from "@/lib/campo-data";
 import { PropostaBoard } from "./proposta-board";
 
 export const dynamic = "force-dynamic";
 
 export default async function PropostasPage() {
-  const orders = await listCampoOrders();
+  const clients = await listCampoClients();
 
   return (
     <div>
       <PageHeader
-        eyebrow="Operação"
+        eyebrow="Comercial"
         title="Propostas"
-        description="Escolha uma OS para gerar a proposta técnica comercial já preenchida com os dados dela."
+        description="Escolha o cliente para gerar a proposta técnica comercial. A OS só é gerada depois que o cliente aprovar."
       />
       <PropostaBoard
-        orders={orders.map((os) => ({
-          id: os.id,
-          number: os.number,
-          status: os.status,
-          clientName: os.clientName,
-          startsAt: os.startsAt,
-        }))}
+        clients={clients
+          .map((client) => ({
+            id: client.id,
+            name: client.name,
+            cnpj: client.cnpj,
+            place: [client.city, client.state].filter(Boolean).join("/"),
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))}
       />
     </div>
   );
