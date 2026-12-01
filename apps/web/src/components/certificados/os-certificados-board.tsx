@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { kindLabel } from "@/lib/campo-data/kind-labels";
+import { tagKey } from "@/lib/campo-data/os-catalog-check";
 
 export type OsCertRow = {
   slotId: string;
@@ -22,6 +23,11 @@ export type OsCertRow = {
   calibrationDate: string;
   nextCalibrationDate: string;
   technicianName: string;
+  product: string;
+  systemTag: string;
+  presetTag: string;
+  /** Preenchido quando o slot aponta para cadastro que não existe mais. */
+  staleCatalog: string;
 };
 
 export type OsCertGroup = {
@@ -69,11 +75,13 @@ export function OsCertificadosBoard({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    // "FT-30", "FT 30" e "ft30" acham o mesmo instrumento.
+    const qKey = tagKey(q);
     return allItems.filter((item) => {
       if (kind && (item.kind || "") !== kind) return false;
       if (onlyMissing && item.hasCalibration) return false;
       if (!q) return true;
-      return [
+      const fields = [
         item.certificateNumber,
         item.equipmentTag,
         item.equipmentType,
@@ -82,12 +90,14 @@ export function OsCertificadosBoard({
         item.model,
         item.installLocation,
         item.technicianName,
+        item.product,
+        item.systemTag,
+        item.presetTag,
         kindLabel(item.kind),
         item.jobStatus,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
+      ];
+      if (fields.join(" ").toLowerCase().includes(q)) return true;
+      return Boolean(qKey) && fields.some((field) => tagKey(field).includes(qKey));
     });
   }, [allItems, kind, onlyMissing, query]);
 
@@ -209,12 +219,33 @@ export function OsCertificadosBoard({
                         item.equipmentTag && `TAG ${item.equipmentTag}`,
                         item.equipmentType,
                         item.serialNumber && `N/S ${item.serialNumber}`,
+                        item.product,
                       ]
                         .filter(Boolean)
                         .join(" · ") || "Instrumento sem identificação"}
                     </p>
+                    {item.systemTag || item.presetTag ? (
+                      <p className="mt-0.5 text-xs text-navy/45">
+                        {[item.systemTag, item.presetTag && `Preset ${item.presetTag}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    ) : null}
+                    {item.staleCatalog ? (
+                      <p
+                        data-testid="os-cert-stale"
+                        className="mt-2 max-w-xl rounded-xl bg-warn/10 px-3 py-1.5 text-xs font-medium text-navy"
+                      >
+                        Cadastro antigo · {item.staleCatalog}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {item.staleCatalog ? (
+                      <span className="rounded-full bg-warn/20 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-warn">
+                        Cadastro antigo
+                      </span>
+                    ) : null}
                     <span
                       className={[
                         "rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wide",
@@ -274,6 +305,14 @@ export function OsCertificadosBoard({
                   >
                     Detalhe / bancada
                   </Link>
+                  {item.hasCalibration ? (
+                    <Link
+                      href={`/os/${osId}/certificados/${encodeURIComponent(item.slotId)}/emitir`}
+                      className="rounded-xl border border-brass bg-white px-3.5 py-2 text-xs font-semibold text-navy hover:bg-paper"
+                    >
+                      Emitir certificado
+                    </Link>
+                  ) : null}
                   {item.hasPdf && item.pdfUrl ? (
                     <a
                       href={item.pdfUrl}

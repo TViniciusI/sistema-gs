@@ -4,7 +4,7 @@ import {
   passwordHashCandidates,
 } from "@/lib/campo-auth";
 import type { CampoGateUser } from "@/lib/campo-auth";
-import { bumpCampoCache, cachedList, CAMPO_TAGS } from "./cache";
+import { bumpCampoCache, cachedList, CAMPO_TAGS, requireGateOk } from "./cache";
 import { gateGet, gatePost } from "./gate";
 import { parseUser } from "./parse";
 import type { CampoUser } from "./types";
@@ -13,16 +13,20 @@ export const listCampoUsers = cachedList(
   "listCampoUsers",
   [CAMPO_TAGS.users],
   async (): Promise<CampoUser[]> => {
-    const payload = await gateGet(
-      { action: "users" },
-      { withToken: true, timeoutMs: 45_000 },
+    const payload = requireGateOk(
+      await gateGet(
+        { action: "users" },
+        { withToken: true, timeoutMs: 45_000 },
+      ),
+      "users",
     );
-    if (!payload || payload.ok !== true) return [];
     const list = Array.isArray(payload.users) ? payload.users : [];
     return (list.map(parseUser).filter(Boolean) as CampoUser[]).sort((a, b) =>
       a.name.localeCompare(b.name, "pt-BR"),
     );
   },
+  undefined,
+  () => [],
 );
 
 type GateOk = { ok: boolean; error?: string };
@@ -31,10 +35,7 @@ async function userGatePost(
   action: string,
   fields: Record<string, string>,
 ): Promise<GateOk> {
-  const payload = await gatePost(
-    { action, ...fields },
-    { timeoutMs: 45_000 },
-  );
+  const payload = await gatePost({ action, ...fields }, { timeoutMs: 45_000 });
   if (!payload) return { ok: false, error: "Sem resposta do gate." };
   if (payload.ok !== true) {
     return {
@@ -163,9 +164,7 @@ export async function updateCampoProfile(input: {
     newLogin,
     newEmail: input.newEmail.trim().toLowerCase(),
     phone: input.phone.trim(),
-    newPassHash: input.password
-      ? passwordHash(newLogin, input.password)
-      : "",
+    newPassHash: input.password ? passwordHash(newLogin, input.password) : "",
   });
 }
 

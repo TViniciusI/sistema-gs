@@ -206,6 +206,12 @@ export default async function OsDetailPage({
           {slotsCount > 0 ? (
             <div className="flex flex-wrap gap-3">
               <Link
+                href={`/os/${os.id}/certificados`}
+                className="rounded-xl bg-navy px-3.5 py-2 text-sm font-semibold text-brass hover:bg-navy-2"
+              >
+                Emitir certificados
+              </Link>
+              <Link
                 href={`/os/${os.id}/livro`}
                 className="text-sm font-semibold text-navy/60 hover:text-navy"
               >

@@ -131,6 +131,14 @@ export default async function OsCertificadoDetailPage({
               >
                 Voltar
               </Link>
+              {row.hasCalibration ? (
+                <Link
+                  href={`/os/${os.id}/certificados/${encodeURIComponent(slot.id)}/emitir`}
+                  className="rounded-xl border border-brass bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
+                >
+                  Emitir certificado
+                </Link>
+              ) : null}
               <a
                 href={campoAppUrl()}
                 target="_blank"

@@ -3457,6 +3457,11 @@ OsCalibrationSlot mergeSlotWithEquipment({
   );
 }
 
+/// TAG sem hífen, espaço, ponto ou acento: "FT-30", "FT 30" e "ft30" são o
+/// mesmo instrumento (recadastro do cliente costuma trocar a grafia).
+String catalogTagKey(String value) =>
+    value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
 /// Escolhe o equipamento do Excel para o slot (TAG / N/S / preset).
 /// Com [preferRematch] ignora vínculo velho por id quando a TAG aponta
 /// para outra linha do cadastro (causa clássica de produto errado).
@@ -3466,16 +3471,16 @@ ClientEquipment? matchClientEquipmentForSlot({
   Map<String, ClientEquipment> equipmentById = const {},
   bool preferRematch = false,
 }) {
-  final tagKey = slot.equipmentTag.trim().toLowerCase();
-  final presetKey = slot.presetTag.trim().toLowerCase();
+  final tagKey = catalogTagKey(slot.equipmentTag);
+  final presetKey = catalogTagKey(slot.presetTag);
   final serialKey = slot.serialNumber.trim().toLowerCase();
   final productKey = slot.product.trim().toLowerCase();
   var bySerial = <ClientEquipment>[];
   var byTag = <ClientEquipment>[];
   var byPreset = <ClientEquipment>[];
   for (final item in pool) {
-    final t = item.tag.trim().toLowerCase();
-    final p = item.presetTag.trim().toLowerCase();
+    final t = catalogTagKey(item.tag);
+    final p = catalogTagKey(item.presetTag);
     final s = item.serialNumber.trim().toLowerCase();
     if (serialKey.isNotEmpty && s == serialKey) bySerial.add(item);
     if (tagKey.isNotEmpty && (t == tagKey || p == tagKey)) byTag.add(item);
@@ -3504,7 +3509,7 @@ ClientEquipment? matchClientEquipmentForSlot({
     if (byTag.length == 1) return byTag.first;
     if (bySerial.length == 1) {
       final hit = bySerial.first;
-      final hitTag = hit.tag.trim().toLowerCase();
+      final hitTag = catalogTagKey(hit.tag);
       if (tagKey.isEmpty || hitTag.isEmpty || hitTag == tagKey) return hit;
     }
     if (byPreset.length == 1 && tagKey.isEmpty && serialKey.isEmpty) {
@@ -3523,7 +3528,7 @@ ClientEquipment? matchClientEquipmentForSlot({
   if (!preferRematch) return linked;
 
   // Pull forçado: id antigo só vale se a TAG/N/S batem com a linha atual.
-  final linkedTag = linked.tag.trim().toLowerCase();
+  final linkedTag = catalogTagKey(linked.tag);
   final linkedSerial = linked.serialNumber.trim().toLowerCase();
   if (tagKey.isNotEmpty && linkedTag.isNotEmpty && tagKey != linkedTag) {
     return null;
@@ -3535,6 +3540,35 @@ ClientEquipment? matchClientEquipmentForSlot({
     return null;
   }
   return linked;
+}
+
+/// Slot ligado a equipamento que saiu do cadastro (cliente recadastrado):
+/// procura o substituto pela TAG/N/S e, sem isso, pelo mesmo sistema ou
+/// preset + produto. Só devolve quando há um candidato único.
+ClientEquipment? matchReplacementForStaleSlot({
+  required OsCalibrationSlot slot,
+  required List<ClientEquipment> pool,
+}) {
+  final direct = matchClientEquipmentForSlot(slot: slot, pool: pool);
+  if (direct != null) return direct;
+  final systemKey = catalogTagKey(slot.systemTag);
+  final presetKey = catalogTagKey(slot.presetTag);
+  if (systemKey.isEmpty && presetKey.isEmpty) return null;
+  var hits = [
+    for (final item in pool)
+      if ((systemKey.isNotEmpty &&
+              catalogTagKey(item.systemTag) == systemKey) ||
+          (presetKey.isNotEmpty && catalogTagKey(item.presetTag) == presetKey))
+        item,
+  ];
+  final productKey = slot.product.trim().toLowerCase();
+  if (hits.length > 1 && productKey.isNotEmpty) {
+    hits = [
+      for (final item in hits)
+        if (item.product.trim().toLowerCase() == productKey) item,
+    ];
+  }
+  return hits.length == 1 ? hits.first : null;
 }
 
 bool _claimsPerProduct(String kind) {
@@ -3729,6 +3763,32 @@ List<OsCalibrationSlot> refreshOsCalibrationSlots({
       else
         slot,
   ];
+  // Cliente ainda em resumo (sem instrumentos) não torna tudo "antigo".
+  bool isStale(OsCalibrationSlot slot) {
+    final id = slot.equipmentId.trim();
+    return equipmentById.isNotEmpty &&
+        id.isNotEmpty &&
+        !equipmentById.containsKey(id);
+  }
+
+  bool hasWork(OsCalibrationSlot slot) =>
+      slot.jobId.trim().isNotEmpty ||
+      slot.dataCheck.trim().isNotEmpty ||
+      _jobForOsSlot(slot, jobs: jobs, osId: osId, osNumber: osNumber) != null;
+
+  String useKey(OsCalibrationSlot slot) =>
+      calibrationUseKey(slot.kind, slot.equipmentId.trim(), slot.product);
+
+  // Slot vazio criado depois do recadastro não tira o instrumento de quem já
+  // tem calibração: só os slots com trabalho reservam para o religamento.
+  final usedByWork = <String>{
+    for (final slot in working)
+      if (hasWork(slot) && !isStale(slot) && slot.equipmentId.isNotEmpty)
+        useKey(slot),
+  };
+  final relinkedKeys = <String>{};
+  final droppedIds = <String>{};
+
   // Reserva equipamento já ligado (por id ou N/S) para não repetir medidor.
   final usedIds = <String>{
     for (final slot in working)
@@ -3775,6 +3835,42 @@ List<OsCalibrationSlot> refreshOsCalibrationSlots({
       continue;
     }
     final kind = calibrationKindFrom(slot.kind);
+    if (isStale(slot) && !onlyFillEmptySerial) {
+      final work = hasWork(slot);
+      final replacement = matchReplacementForStaleSlot(
+        slot: slot,
+        pool: clientEquipmentForCalibration(
+          equipment: client.equipment,
+          kind: kind,
+          usedIds: work ? usedByWork : <String>{},
+          installLocation: installLocation,
+          systemType: systemType,
+          perProduct: true,
+        ),
+      );
+      if (replacement != null) {
+        final key = calibrationUseKey(
+          slot.kind,
+          replacement.id,
+          splitClientProducts(replacement.product).length > 1
+              ? slot.product
+              : replacement.product,
+        );
+        if (work) {
+          usedByWork.add(key);
+          relinkedKeys.add(key);
+          take(slot, replacement);
+          continue;
+        }
+        if (usedIds.contains(key) || usedByWork.contains(key)) {
+          // Planejamento velho de um instrumento que já tem slot atual.
+          droppedIds.add(slot.id);
+          continue;
+        }
+        take(slot, replacement);
+        continue;
+      }
+    }
     // No pull forçado, o pool inclui ids já usados para permitir remontar
     // o vínculo certo por TAG (libera o equipmentId errado).
     final pool = [
@@ -3841,7 +3937,17 @@ List<OsCalibrationSlot> refreshOsCalibrationSlots({
     }
     next.add(slot);
   }
-  return next;
+  if (relinkedKeys.isEmpty && droppedIds.isEmpty) return next;
+  // O slot vazio que o app criou para o cadastro novo vira duplicata do
+  // certificado religado: um instrumento/produto, um certificado.
+  return [
+    for (final slot in next)
+      if (!droppedIds.contains(slot.id) &&
+          !(relinkedKeys.contains(useKey(slot)) &&
+              !hasWork(slot) &&
+              !slot.locksCatalogRefresh))
+        slot,
+  ];
 }
 
 /// Copia produto/TAG/N/S do slot (edição na OS) para o certificado ligado.
@@ -3905,6 +4011,43 @@ CalibrationJob applyOsSlotInstrumentToCalibrationJob(
         : job.calibrationSlotId,
   );
   return enrichCalibrationJobFluidFromCatalog(next);
+}
+
+/// Certificado ainda com o instrumento de antes do recadastro do cliente,
+/// cujo slot já foi religado ao cadastro atual: copia só a identidade do
+/// instrumento. Pontos, fluido, padrões e status ficam como estão.
+CalibrationJob? relinkCalibrationJobToCatalog({
+  required CalibrationJob job,
+  required OsCalibrationSlot slot,
+  required Set<String> catalogIds,
+}) {
+  final jobEq = job.equipmentId.trim();
+  final slotEq = slot.equipmentId.trim();
+  if (jobEq.isEmpty || catalogIds.contains(jobEq)) return null;
+  if (slotEq.isEmpty || slotEq == jobEq || !catalogIds.contains(slotEq)) {
+    return null;
+  }
+  String pick(String slotVal, String jobVal) =>
+      slotVal.trim().isNotEmpty ? slotVal.trim() : jobVal;
+  return job.copyWith(
+    equipmentId: slotEq,
+    equipmentTag: pick(slot.equipmentTag, job.equipmentTag),
+    equipmentType: pick(slot.equipmentType, job.equipmentType),
+    manufacturer: pick(slot.manufacturer, job.manufacturer),
+    model: pick(slot.model, job.model),
+    serialNumber: pick(slot.serialNumber, job.serialNumber),
+    workingPrinciple: pick(slot.workingPrinciple, job.workingPrinciple),
+    installLocation: pick(slot.installLocation, job.installLocation),
+    systemType: pick(slot.systemType, job.systemType),
+    systemId: pick(slot.systemId, job.systemId),
+    systemTag: pick(slot.systemTag, job.systemTag),
+    assemblyKind: pick(slot.assemblyKind, job.assemblyKind),
+    presetTag: pick(slot.presetTag, job.presetTag),
+    presetManufacturer: pick(slot.presetManufacturer, job.presetManufacturer),
+    presetModel: pick(slot.presetModel, job.presetModel),
+    presetSerial: pick(slot.presetSerial, job.presetSerial),
+    instrumentRole: pick(slot.instrumentRole, job.instrumentRole),
+  );
 }
 
 /// Copia TAG/N/S (e afins) do certificado preenchido para o slot da OS.

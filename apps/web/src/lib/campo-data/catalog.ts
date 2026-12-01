@@ -1,6 +1,13 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { bumpCampoCache, cachedList, CAMPO_TAGS } from "./cache";
+import {
+  bumpCampoCache,
+  cachedList,
+  CAMPO_TAGS,
+  orWhenUnavailable,
+  requireGateOk,
+  requireGatePayload,
+} from "./cache";
 import { gateGet, gatePost } from "./gate";
 
 export type CampoCalibration = {
@@ -79,12 +86,16 @@ export const listCampoCalibrations = cachedList(
   "listCampoCalibrations",
   [CAMPO_TAGS.calibrations],
   async (): Promise<CampoCalibration[]> => {
-    const payload = await gateGet(
-      { action: "listcalib" },
-      { withToken: false, timeoutMs: 45_000 },
+    const payload = requireGateOk(
+      await gateGet(
+        { action: "listcalib" },
+        { withToken: false, timeoutMs: 45_000 },
+      ),
+      "listcalib",
     );
-    if (!payload || payload.ok !== true) return [];
-    const list = Array.isArray(payload.calibrations) ? payload.calibrations : [];
+    const list = Array.isArray(payload.calibrations)
+      ? payload.calibrations
+      : [];
     return list
       .map(parseCalibration)
       .filter(Boolean)
@@ -94,6 +105,8 @@ export const listCampoCalibrations = cachedList(
         ),
       ) as CampoCalibration[];
   },
+  undefined,
+  () => [],
 );
 
 async function fetchCampoCalibration(
@@ -116,22 +129,38 @@ async function fetchCampoCalibration(
     return null;
   }
   const all = await listCampoCalibrations();
-  return (
+  const found =
     all.find((item) => item.id === key) ||
     all.find((item) => item.number.toLowerCase() === key.toLowerCase()) ||
-    null
+    null;
+  if (!found) requireGatePayload(payload, "getcalib");
+  return found;
+}
+
+/** Sem cache e sem cair na lista leve: leitura antes de regravar o job. */
+export async function fetchCampoCalibrationFull(
+  key: string,
+): Promise<CampoCalibration | null> {
+  const payload = await gateGet(
+    { action: "getcalib", id: key, n: key },
+    { withToken: false, timeoutMs: 60_000 },
   );
+  if (payload?.ok !== true || !payload.calibration) return null;
+  return parseCalibration(payload.calibration);
 }
 
 /** Lê uma calibração completa (forceFull no gate). Fallback: lista leve. */
 export const getCampoCalibration = cache(async (idOrNumber: string) => {
   const key = text(idOrNumber);
   if (!key) return null;
-  return unstable_cache(
-    () => fetchCampoCalibration(key),
-    ["getCampoCalibration", key],
-    { revalidate: 45, tags: [CAMPO_TAGS.calibrations] },
-  )();
+  return orWhenUnavailable(
+    unstable_cache(
+      () => fetchCampoCalibration(key),
+      ["getCampoCalibration", key],
+      { revalidate: 45, tags: [CAMPO_TAGS.calibrations] },
+    ),
+    null,
+  );
 });
 
 /** Grava job completo na planilha (mesma action `savecalib` do app). */
@@ -199,11 +228,13 @@ export const listCampoStandards = cachedList(
   "listCampoStandards",
   [CAMPO_TAGS.standards],
   async (): Promise<CampoStandard[]> => {
-    const payload = await gateGet(
-      { action: "liststandards" },
-      { withToken: false, timeoutMs: 45_000 },
+    const payload = requireGateOk(
+      await gateGet(
+        { action: "liststandards" },
+        { withToken: false, timeoutMs: 45_000 },
+      ),
+      "liststandards",
     );
-    if (!payload || payload.ok !== true) return [];
     const list = Array.isArray(payload.standards) ? payload.standards : [];
     return list
       .map((raw) => {
@@ -224,17 +255,21 @@ export const listCampoStandards = cachedList(
       })
       .filter(Boolean) as CampoStandard[];
   },
+  undefined,
+  () => [],
 );
 
 export const listCampoFluids = cachedList(
   "listCampoFluids",
   [CAMPO_TAGS.fluids],
   async (): Promise<CampoFluid[]> => {
-    const payload = await gateGet(
-      { action: "listfluids" },
-      { withToken: false, timeoutMs: 45_000 },
+    const payload = requireGateOk(
+      await gateGet(
+        { action: "listfluids" },
+        { withToken: false, timeoutMs: 45_000 },
+      ),
+      "listfluids",
     );
-    if (!payload || payload.ok !== true) return [];
     const list = Array.isArray(payload.fluids) ? payload.fluids : [];
     return list
       .map((raw) => {
@@ -254,6 +289,8 @@ export const listCampoFluids = cachedList(
       })
       .filter(Boolean) as CampoFluid[];
   },
+  undefined,
+  () => [],
 );
 
 export async function saveCampoStandard(fields: {
@@ -409,11 +446,10 @@ function parseStaffDoc(raw: unknown): CampoStaffDoc | null {
 async function fetchCampoStaffDocs(email: string): Promise<CampoStaffDoc[]> {
   const params: Record<string, string> = { action: "liststaffdocs" };
   if (email) params.staffEmail = email;
-  const payload = await gateGet(params, {
-    withToken: true,
-    timeoutMs: 45_000,
-  });
-  if (!payload || payload.ok !== true) return [];
+  const payload = requireGateOk(
+    await gateGet(params, { withToken: true, timeoutMs: 45_000 }),
+    "liststaffdocs",
+  );
   const list = Array.isArray(payload.docs) ? payload.docs : [];
   return list
     .map(parseStaffDoc)
@@ -425,11 +461,14 @@ async function fetchCampoStaffDocs(email: string): Promise<CampoStaffDoc[]> {
 
 export const listCampoStaffDocs = cache(async (staffEmail?: string) => {
   const email = text(staffEmail).toLowerCase();
-  return unstable_cache(
-    () => fetchCampoStaffDocs(email),
-    ["listCampoStaffDocs", email || "all"],
-    { revalidate: 90, tags: [CAMPO_TAGS.staffDocs] },
-  )();
+  return orWhenUnavailable(
+    unstable_cache(
+      () => fetchCampoStaffDocs(email),
+      ["listCampoStaffDocs", email || "all"],
+      { revalidate: 90, tags: [CAMPO_TAGS.staffDocs] },
+    ),
+    [] as CampoStaffDoc[],
+  );
 });
 
 function guessMime(fileName: string) {
@@ -456,7 +495,8 @@ export async function saveCampoStaffDoc(input: {
   const staffEmail = text(input.staffEmail).toLowerCase();
   const name = text(input.name);
   const data = text(input.data);
-  if (!staffEmail) return { ok: false, error: "Informe o e-mail do funcionário." };
+  if (!staffEmail)
+    return { ok: false, error: "Informe o e-mail do funcionário." };
   if (!name) return { ok: false, error: "Informe o nome do arquivo." };
   if (!data) return { ok: false, error: "Arquivo vazio." };
   const id = text(input.id) || `staffdoc-${Date.now()}`;

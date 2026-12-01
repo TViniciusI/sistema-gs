@@ -1,6 +1,13 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { bumpCampoCache, cachedList, CAMPO_TAGS } from "./cache";
+import {
+  bumpCampoCache,
+  cachedList,
+  CAMPO_TAGS,
+  orWhenUnavailable,
+  requireGateOk,
+  requireGatePayload,
+} from "./cache";
 import { gateGet, gatePost } from "./gate";
 import { isOfficeHiddenOrder } from "./office-filters";
 import { parseOrder } from "./parse";
@@ -10,24 +17,31 @@ export const listCampoOrders = cachedList(
   "listCampoOrders",
   [CAMPO_TAGS.orders],
   async (): Promise<CampoOrder[]> => {
-    const payload = await gateGet(
-      { action: "listos" },
-      { withToken: false, timeoutMs: 45_000 },
+    const payload = requireGateOk(
+      await gateGet(
+        { action: "listos" },
+        { withToken: false, timeoutMs: 45_000 },
+      ),
+      "listos",
     );
-    if (!payload || payload.ok !== true) return [];
     const list = Array.isArray(payload.orders) ? payload.orders : [];
     return (list.map(parseOrder).filter(Boolean) as CampoOrder[])
       .filter((os) => !isOfficeHiddenOrder(os))
       .sort((a, b) => b.number.localeCompare(a.number, "pt-BR"));
   },
+  undefined,
+  () => [],
 );
 
-async function fetchCampoOrder(id: string): Promise<CampoOrder | null> {
-  const payload = await gateGet(
-    { action: "getos", id },
-    { withToken: false, timeoutMs: 60_000 },
+async function loadCampoOrder(id: string): Promise<CampoOrder | null> {
+  const payload = requireGatePayload(
+    await gateGet(
+      { action: "getos", id },
+      { withToken: false, timeoutMs: 60_000 },
+    ),
+    "getos",
   );
-  if (!payload || payload.ok !== true) return null;
+  if (payload.ok !== true) return null;
   const raw =
     payload.order ?? (Array.isArray(payload.orders) ? payload.orders[0] : null);
   const os = parseOrder(raw);
@@ -35,15 +49,21 @@ async function fetchCampoOrder(id: string): Promise<CampoOrder | null> {
   return os;
 }
 
+/** Sem cache: leitura antes de gravar correções. */
+export const fetchCampoOrderFresh = (id: string) =>
+  orWhenUnavailable(() => loadCampoOrder(id), null);
+
 /** Detalhe da OS com cache curto + dedupe no request. */
 export const getCampoOrder = cache(async (id: string) => {
   const key = String(id || "").trim();
   if (!key) return null;
-  return unstable_cache(
-    () => fetchCampoOrder(key),
-    ["getCampoOrder", key],
-    { revalidate: 45, tags: [CAMPO_TAGS.orders] },
-  )();
+  return orWhenUnavailable(
+    unstable_cache(() => loadCampoOrder(key), ["getCampoOrder", key], {
+      revalidate: 45,
+      tags: [CAMPO_TAGS.orders],
+    }),
+    null,
+  );
 });
 
 /**
