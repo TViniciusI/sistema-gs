@@ -6,6 +6,8 @@ import { ChangeMeta } from "@/components/ui/change-meta";
 import { getCampoClient } from "@/lib/campo-data";
 import { kindLabel } from "@/lib/campo-data/labels";
 import { AddSystemForm } from "@/components/clientes/add-system-form";
+import { EditSystemButton } from "@/components/clientes/edit-system-button";
+import { draftFromSystem } from "@/lib/campo-data/client-systems";
 import { DeleteSystemButton } from "../delete-system-button";
 import { ClientEditForm } from "./edit-form";
 
@@ -53,7 +55,7 @@ function instrumentsForSystem(
     if (!item || typeof item !== "object") return false;
     return String((item as Record<string, unknown>).systemId ?? "") === systemId;
   });
-  return [...fromSystem, ...fromEquipment];
+  return fromSystem.length > 0 ? fromSystem : fromEquipment;
 }
 
 export default async function ClienteDetailPage({
@@ -244,11 +246,25 @@ export default async function ClienteDetailPage({
                             {systemMeta(system) || "Sem detalhes cadastrados."}
                           </p>
                         </div>
-                        <DeleteSystemButton
-                          clientId={client.id}
-                          systemId={system.id}
-                          label={title}
-                        />
+                        <div className="flex shrink-0 items-center">
+                          {!client.payloadLight ? (
+                            <EditSystemButton
+                              clientId={client.id}
+                              label={title}
+                              initial={draftFromSystem(
+                                system,
+                                Array.isArray(client.equipment)
+                                  ? client.equipment
+                                  : [],
+                              )}
+                            />
+                          ) : null}
+                          <DeleteSystemButton
+                            clientId={client.id}
+                            systemId={system.id}
+                            label={title}
+                          />
+                        </div>
                       </div>
                       {instruments.length > 0 ? (
                         <ul className="mt-3 space-y-1.5 border-t border-navy/8 pt-3 text-sm text-navy/75">

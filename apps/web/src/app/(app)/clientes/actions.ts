@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ClientSystemDraft } from "@/lib/campo-data/client-systems";
 import {
   addCampoClientSystem,
   createCampoClient,
   deleteCampoClientSystem,
   updateCampoClientFields,
-  type CampoClientSystemInput,
+  updateCampoClientSystem,
   type CampoClientWriteInput,
 } from "@/lib/campo-data";
 
@@ -65,9 +66,21 @@ export async function createClienteAction(
 
 export async function addClienteSystemAction(input: {
   clientId: string;
-  system: CampoClientSystemInput;
+  system: ClientSystemDraft;
 }): Promise<{ ok: boolean; error?: string }> {
   const result = await addCampoClientSystem(input.clientId, input.system);
+  if (result.ok) {
+    revalidatePath(`/clientes/${input.clientId}`);
+    revalidatePath("/clientes");
+  }
+  return result;
+}
+
+export async function updateClienteSystemAction(input: {
+  clientId: string;
+  system: ClientSystemDraft;
+}): Promise<{ ok: boolean; error?: string }> {
+  const result = await updateCampoClientSystem(input.clientId, input.system);
   if (result.ok) {
     revalidatePath(`/clientes/${input.clientId}`);
     revalidatePath("/clientes");

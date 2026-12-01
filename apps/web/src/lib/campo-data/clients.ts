@@ -10,6 +10,11 @@ import {
   requireGatePayload,
 } from "./cache";
 import { gateGet, gatePost } from "./gate";
+import {
+  flatRowsForSystem,
+  systemRecord,
+  type ClientSystemDraft,
+} from "./client-systems";
 import { parseClient } from "./parse";
 import type { CampoClient, CampoClientSystem } from "./types";
 
@@ -260,12 +265,22 @@ export async function createCampoClient(
   return pushClientRecord(record);
 }
 
-/** Inclui um sistema no cliente e grava na planilha. */
-export async function addCampoClientSystem(
+function sameSystem(id: string) {
+  return (item: unknown) =>
+    !!item &&
+    typeof item === "object" &&
+    String((item as Record<string, unknown>).systemId ?? "") === id;
+}
+
+async function writeClientSystem(
   clientId: string,
-  system: CampoClientSystemInput,
+  draft: ClientSystemDraft,
+  mode: "add" | "update",
 ): Promise<{ ok: boolean; error?: string }> {
-  const full = await getCampoClient(clientId);
+  if (!draft.systemType.trim()) {
+    return { ok: false, error: "Informe o tipo do sistema." };
+  }
+  const full = await fetchCampoClientFresh(clientId);
   if (!full) return { ok: false, error: "Cliente não encontrado." };
   if (full.payloadLight) {
     return {
@@ -273,19 +288,51 @@ export async function addCampoClientSystem(
       error: "Cadastro incompleto no Drive. Abra de novo e tente outra vez.",
     };
   }
-  const nextSystem = systemToRecord(system) as unknown as CampoClientSystem;
-  const systems = [...full.systems, nextSystem];
+  const exists = full.systems.some((s) => s.id === draft.id);
+  if (mode === "update" && !exists) {
+    return { ok: false, error: "Sistema já não está no cadastro." };
+  }
+  if (mode === "add" && exists) {
+    return { ok: false, error: "Este sistema já foi cadastrado." };
+  }
+
+  const record = systemRecord(draft) as unknown as CampoClientSystem;
+  const systems = exists
+    ? full.systems.map((s) => (s.id === draft.id ? record : s))
+    : [...full.systems, record];
+  const equipment = [
+    ...full.equipment.filter((item) => !sameSystem(draft.id)(item)),
+    ...flatRowsForSystem(draft),
+  ];
   const nextRaw: Record<string, unknown> = {
     ...full.raw,
     id: full.id,
     name: full.name,
     cnpj: full.cnpj,
     systems,
-    equipment: full.equipment,
+    equipment,
     updatedAt: new Date().toISOString(),
   };
+  delete nextRaw._fileId;
+  delete nextRaw._payloadLight;
   const result = await pushClientRecord(nextRaw);
   return { ok: result.ok, error: result.error };
+}
+
+/** Inclui um sistema (com instrumentos) no cliente e grava na planilha. */
+export function addCampoClientSystem(
+  clientId: string,
+  draft: ClientSystemDraft,
+): Promise<{ ok: boolean; error?: string }> {
+  return writeClientSystem(clientId, draft, "add");
+}
+
+/** Edita sistema e instrumentos como no app; ids dos instrumentos se mantêm. */
+export function updateCampoClientSystem(
+  clientId: string,
+  draft: ClientSystemDraft,
+): Promise<{ ok: boolean; error?: string }> {
+  return writeClientSystem(clientId, draft, "update");
 }
 
 /** Remove um sistema/conjunto do cliente e grava na planilha (fonte da verdade). */

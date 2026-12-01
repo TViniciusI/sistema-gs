@@ -4,6 +4,7 @@ export {
   getCampoClient,
   createCampoClient,
   addCampoClientSystem,
+  updateCampoClientSystem,
   deleteCampoClientSystem,
   updateCampoClientFields,
 } from "./clients";
