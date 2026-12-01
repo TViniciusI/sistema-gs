@@ -30,20 +30,9 @@ export function EditSystemButton({
           setError(null);
           setOpen(true);
         }}
-        className="rounded-md p-2 text-navy/40 hover:bg-navy/5 hover:text-navy"
+        className="rounded-xl border border-navy/15 bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:border-brass/40"
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          aria-hidden
-        >
-          <path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4z" />
-          <path d="M13.5 6.5l4 4" />
-        </svg>
+        Editar
       </button>
       {open ? (
         <div
