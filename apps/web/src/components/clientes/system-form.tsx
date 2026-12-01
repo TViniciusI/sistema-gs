@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ProductField } from "./product-field";
 import {
   countedRolesForKind,
   emptyInstrument,
@@ -144,8 +145,7 @@ function InstrumentCard({
             onChange={(v) => onChange({ workingPrinciple: v })}
           />
           {item.role === "meter" ? (
-            <Field
-              label="Produto"
+            <ProductField
               value={item.product}
               onChange={(v) => onChange({ product: v })}
             />
