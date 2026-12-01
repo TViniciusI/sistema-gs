@@ -49,7 +49,7 @@ export function kindLabel(kind: string): string {
 export const CLIENT_ASSEMBLY_KINDS = [
   { value: "preset", label: "Preset" },
   { value: "transmitter", label: "Transmissor" },
-  { value: "presetAndTransmitter", label: "Preset + transmissor" },
+  { value: "presetAndTransmitter", label: "Preset e transmissor" },
   { value: "pt100", label: "PT100" },
   { value: "densimeter", label: "Densímetro" },
   { value: "mesh", label: "Malha" },

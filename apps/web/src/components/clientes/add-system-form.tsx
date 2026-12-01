@@ -9,12 +9,18 @@ import {
 } from "@/lib/campo-data/client-systems";
 import { SystemForm } from "./system-form";
 
-function blankDraft(): ClientSystemDraft {
+export type SystemTemplate = {
+  systemType: string;
+  installLocation: string;
+  tag: string;
+};
+
+function blankDraft(template?: SystemTemplate): ClientSystemDraft {
   const base = {
     id: `web-sys-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    systemType: "",
-    installLocation: "",
-    tag: "",
+    systemType: template?.systemType ?? "",
+    installLocation: template?.installLocation ?? "",
+    tag: template?.tag ?? "",
     kind: "preset" as const,
     manufacturer: "",
     model: "",
@@ -30,7 +36,17 @@ function blankDraft(): ClientSystemDraft {
   };
 }
 
-export function AddSystemForm({ clientId }: { clientId: string }) {
+export function AddSystemForm({
+  clientId,
+  template,
+  buttonLabel = "+ Incluir sistema",
+  formTitle = "Novo sistema",
+}: {
+  clientId: string;
+  template?: SystemTemplate;
+  buttonLabel?: string;
+  formTitle?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [initial, setInitial] = useState<ClientSystemDraft | null>(null);
@@ -42,13 +58,13 @@ export function AddSystemForm({ clientId }: { clientId: string }) {
       <button
         type="button"
         onClick={() => {
-          setInitial(blankDraft());
+          setInitial(blankDraft(template));
           setError(null);
           setOpen(true);
         }}
         className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
       >
-        + Adicionar sistema
+        {buttonLabel}
       </button>
     );
   }
@@ -56,7 +72,7 @@ export function AddSystemForm({ clientId }: { clientId: string }) {
   return (
     <div className="rounded-3xl border border-navy/10 bg-white p-5 md:p-6">
       <SystemForm
-        title="Novo sistema"
+        title={formTitle}
         initial={initial}
         submitLabel="Salvar sistema"
         pending={pending}

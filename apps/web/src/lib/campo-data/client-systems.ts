@@ -331,3 +331,58 @@ export function draftFromSystem(
     instruments: instrumentsForEditing(system, equipment),
   };
 }
+
+const ASSEMBLY_KIND_LABEL: Record<ClientAssemblyKind, string> = {
+  preset: "Preset",
+  transmitter: "Transmissor",
+  presetAndTransmitter: "Preset e transmissor",
+  pt100: "PT100",
+  densimeter: "Densímetro",
+  mesh: "Malha",
+};
+
+export function assemblyKindLabel(kind: unknown): string {
+  return ASSEMBLY_KIND_LABEL[normalizeAssemblyKind(kind)];
+}
+
+/** Papéis de instrumento exibidos no cadastro de cada conjunto (como o app). */
+export function rolesForKind(kind: ClientAssemblyKind): ClientInstrumentRole[] {
+  switch (kind) {
+    case "preset":
+      return ["meter", "pt100", "densimeter"];
+    case "presetAndTransmitter":
+      return ["transmitter", "meter", "pt100", "densimeter"];
+    case "transmitter":
+      return ["transmitter", "pt100", "densimeter"];
+    case "pt100":
+      return ["pt100"];
+    case "densimeter":
+      return ["densimeter"];
+    case "mesh":
+      return ["mesh"];
+  }
+}
+
+/** Papéis com quantidade informada no conjunto; os demais são cadastrados um a um. */
+export function countedRolesForKind(
+  kind: ClientAssemblyKind,
+): ClientInstrumentRole[] {
+  switch (kind) {
+    case "preset":
+    case "presetAndTransmitter":
+      return ["meter", "pt100", "densimeter"];
+    case "transmitter":
+      return ["pt100", "densimeter"];
+    case "pt100":
+      return ["pt100"];
+    case "densimeter":
+      return ["densimeter"];
+    case "mesh":
+      return [];
+  }
+}
+
+/** Preset e transmissor têm bloco de fabricante/modelo/série/tag do conjunto. */
+export function showsPresetHeader(kind: ClientAssemblyKind): boolean {
+  return kind === "preset" || kind === "transmitter" || kind === "presetAndTransmitter";
+}

@@ -2,41 +2,38 @@
 
 import { useState } from "react";
 import {
+  countedRolesForKind,
   emptyInstrument,
   instrumentRoleLabel,
+  rolesForKind,
+  showsPresetHeader,
   type ClientAssemblyKind,
   type ClientInstrument,
   type ClientInstrumentRole,
   type ClientSystemDraft,
 } from "@/lib/campo-data/client-systems";
-import { CLIENT_ASSEMBLY_KINDS } from "@/lib/campo-data/labels";
 
 const inputClass =
   "mt-1 w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-navy outline-none focus:border-brass";
 const labelClass = "text-[11px] uppercase tracking-wide text-navy/45";
+const sectionClass = "text-sm font-semibold text-navy";
+const helperClass = "text-sm text-navy/55";
 
-function rolesFor(kind: ClientAssemblyKind): ClientInstrumentRole[] {
-  switch (kind) {
-    case "preset":
-      return ["meter", "pt100", "densimeter"];
-    case "presetAndTransmitter":
-    case "transmitter":
-      return ["transmitter", "meter", "pt100", "densimeter"];
-    case "pt100":
-      return ["pt100"];
-    case "densimeter":
-      return ["densimeter"];
-    case "mesh":
-      return ["mesh"];
-  }
-}
+const KIND_OPTIONS: { value: ClientAssemblyKind; label: string }[] = [
+  { value: "preset", label: "Preset" },
+  { value: "transmitter", label: "Transmissor" },
+  { value: "presetAndTransmitter", label: "Preset e transmissor" },
+  { value: "pt100", label: "PT100" },
+  { value: "densimeter", label: "Densímetro" },
+  { value: "mesh", label: "Malha" },
+];
 
-const ROLE_PLURAL: Record<ClientInstrumentRole, string> = {
-  meter: "Medidores",
-  pt100: "PT100 e malha",
-  densimeter: "Densímetros",
-  transmitter: "Transmissores",
-  mesh: "Malha de temperatura",
+const COUNT_LABEL: Record<ClientInstrumentRole, string> = {
+  meter: "Quantidade de medidor",
+  pt100: "Quantidade de PT100",
+  densimeter: "Quantidade de densímetro",
+  transmitter: "Transmissor",
+  mesh: "Malha",
 };
 
 function Field({
@@ -44,11 +41,15 @@ function Field({
   value,
   onChange,
   required,
+  helper,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
+  helper?: string;
+  placeholder?: string;
 }) {
   return (
     <label className="block text-sm">
@@ -58,6 +59,32 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         className={inputClass}
         required={required}
+        placeholder={placeholder}
+      />
+      {helper ? <span className="mt-1 block text-xs text-navy/45">{helper}</span> : null}
+    </label>
+  );
+}
+
+function CountField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="block text-sm">
+      <span className={labelClass}>{label}</span>
+      <input
+        type="number"
+        min={0}
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => onChange(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+        className={inputClass}
       />
     </label>
   );
@@ -65,74 +92,108 @@ function Field({
 
 function InstrumentCard({
   item,
-  index,
+  title,
   onChange,
   onRemove,
 }: {
   item: ClientInstrument;
-  index: number;
+  title: string;
   onChange: (patch: Partial<ClientInstrument>) => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
-  const showMesh = item.role === "pt100";
+  const isMeshOnly = item.role === "mesh";
+  const isPt100 = item.role === "pt100";
   return (
-    <div className="rounded-2xl border border-navy/10 bg-paper/60 p-3">
+    <div className="rounded-2xl border border-navy/10 bg-paper/60 p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-navy">
-          {instrumentRoleLabel(item.role)} {index + 1}
-          {item.tag ? ` · ${item.tag}` : ""}
-        </p>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="text-xs font-medium text-red-700/80 hover:text-red-700"
-        >
-          Remover
-        </button>
-      </div>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="TAG" value={item.tag} onChange={(v) => onChange({ tag: v })} />
-        <Field
-          label="N/S"
-          value={item.serialNumber}
-          onChange={(v) => onChange({ serialNumber: v })}
-        />
-        <Field
-          label="Fabricante"
-          value={item.manufacturer}
-          onChange={(v) => onChange({ manufacturer: v })}
-        />
-        <Field
-          label="Modelo"
-          value={item.model}
-          onChange={(v) => onChange({ model: v })}
-        />
-        <Field
-          label="Tipo"
-          value={item.equipmentType}
-          onChange={(v) => onChange({ equipmentType: v })}
-        />
-        <Field
-          label="Princípio de funcionamento"
-          value={item.workingPrinciple}
-          onChange={(v) => onChange({ workingPrinciple: v })}
-        />
-        {item.role === "meter" ? (
-          <Field
-            label="Produto"
-            value={item.product}
-            onChange={(v) => onChange({ product: v })}
-          />
+        <p className="font-semibold text-navy">{title}</p>
+        {onRemove ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="text-xs font-medium text-red-700/80 hover:text-red-700"
+          >
+            Remover
+          </button>
         ) : null}
-        {showMesh ? (
-          <>
+      </div>
+      {!isMeshOnly ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field label="Tag" value={item.tag} onChange={(v) => onChange({ tag: v })} />
+          <Field
+            label="Número de série"
+            value={item.serialNumber}
+            onChange={(v) => onChange({ serialNumber: v })}
+          />
+          <Field
+            label="Fabricante"
+            value={item.manufacturer}
+            onChange={(v) => onChange({ manufacturer: v })}
+          />
+          <Field label="Modelo" value={item.model} onChange={(v) => onChange({ model: v })} />
+          <Field
+            label="Tipo"
+            value={item.equipmentType}
+            placeholder={instrumentRoleLabel(item.role)}
+            helper={`Se vazio, usa ${instrumentRoleLabel(item.role)}.`}
+            onChange={(v) => onChange({ equipmentType: v })}
+          />
+          <Field
+            label="Princípio de funcionamento"
+            value={item.workingPrinciple}
+            onChange={(v) => onChange({ workingPrinciple: v })}
+          />
+          {item.role === "meter" ? (
             <Field
-              label="TAG da malha"
+              label="Produto"
+              value={item.product}
+              onChange={(v) => onChange({ product: v })}
+            />
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Tag da malha"
+            value={item.tag}
+            onChange={(v) => onChange({ tag: v })}
+          />
+          <Field
+            label="Número de série da malha"
+            value={item.serialNumber}
+            onChange={(v) => onChange({ serialNumber: v })}
+          />
+          <Field
+            label="Fabricante da malha"
+            value={item.manufacturer}
+            onChange={(v) => onChange({ manufacturer: v })}
+          />
+          <Field label="Modelo da malha" value={item.model} onChange={(v) => onChange({ model: v })} />
+          <Field
+            label="Tipo"
+            value={item.equipmentType}
+            placeholder="Malha de temperatura"
+            helper="Se vazio, usa Malha de temperatura."
+            onChange={(v) => onChange({ equipmentType: v })}
+          />
+          <Field
+            label="Princípio de funcionamento"
+            value={item.workingPrinciple}
+            onChange={(v) => onChange({ workingPrinciple: v })}
+          />
+        </div>
+      )}
+      {isPt100 ? (
+        <div className="mt-4 space-y-3 border-t border-navy/10 pt-3">
+          <p className="text-sm font-semibold text-navy/80">Malha deste PT100</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Tag da malha"
               value={item.meshTag}
               onChange={(v) => onChange({ meshTag: v })}
             />
             <Field
-              label="N/S da malha"
+              label="Número de série da malha"
               value={item.meshSerialNumber}
               onChange={(v) => onChange({ meshSerialNumber: v })}
             />
@@ -146,9 +207,9 @@ function InstrumentCard({
               value={item.meshModel}
               onChange={(v) => onChange({ meshModel: v })}
             />
-          </>
-        ) : null}
-      </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -202,123 +263,201 @@ export function SystemForm({
     }));
   }
 
-  const roles = rolesFor(draft.kind);
+  function setRoleCount(role: ClientInstrumentRole, target: number) {
+    setDraft((prev) => {
+      const others = prev.instruments.filter((item) => item.role !== role);
+      const list = prev.instruments.filter((item) => item.role === role);
+      const next =
+        target >= list.length
+          ? [
+              ...list,
+              ...Array.from({ length: target - list.length }, () =>
+                emptyInstrument(role),
+              ),
+            ]
+          : list.slice(0, target);
+      return { ...prev, instruments: [...others, ...next] };
+    });
+  }
+
+  const roles = rolesForKind(draft.kind);
+  const counted = countedRolesForKind(draft.kind);
   const hiddenCount = draft.instruments.filter(
     (item) => !roles.includes(item.role),
   ).length;
+  const minPt100 = draft.kind === "pt100" ? 1 : 0;
+  const minDensimeter = draft.kind === "densimeter" ? 1 : 0;
 
   return (
     <form
-      className="space-y-5"
+      className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit(draft);
       }}
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-serif text-lg text-navy">{title}</h3>
+        <div>
+          <h3 className="font-serif text-lg text-navy">{title}</h3>
+          <p className={`${helperClass} mt-1`}>
+            Primeiro os dados do sistema. Depois escolha o tipo: preset,
+            transmissor, os dois, PT100, densímetro ou malha.
+          </p>
+        </div>
         <button
           type="button"
           onClick={onCancel}
-          className="text-xs font-medium text-navy/45 hover:text-navy"
+          className="shrink-0 text-xs font-medium text-navy/45 hover:text-navy"
         >
           Fechar
         </button>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field
-          label="Tipo do sistema"
-          value={draft.systemType}
-          onChange={(v) => set("systemType", v)}
-          required
-        />
-        <Field
-          label="Local da instalação"
-          value={draft.installLocation}
-          onChange={(v) => set("installLocation", v)}
-        />
-        <Field
-          label="TAG do sistema"
-          value={draft.tag}
-          onChange={(v) => set("tag", v)}
-        />
-        <label className="block text-sm">
-          <span className={labelClass}>Conjunto</span>
-          <select
-            value={draft.kind}
-            onChange={(e) => set("kind", e.target.value as ClientAssemblyKind)}
-            className={inputClass}
-          >
-            {CLIENT_ASSEMBLY_KINDS.map((k) => (
-              <option key={k.value} value={k.value}>
-                {k.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Field
-          label="Fabricante do conjunto"
-          value={draft.manufacturer}
-          onChange={(v) => set("manufacturer", v)}
-        />
-        <Field
-          label="Modelo do conjunto"
-          value={draft.model}
-          onChange={(v) => set("model", v)}
-        />
-        <Field
-          label="N/S do conjunto"
-          value={draft.serialNumber}
-          onChange={(v) => set("serialNumber", v)}
-        />
-        <Field
-          label="TAG do preset / conjunto"
-          value={draft.assemblyTag}
-          onChange={(v) => set("assemblyTag", v)}
-        />
-      </div>
+      <section className="space-y-3">
+        <p className={sectionClass}>Dados do sistema</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field
+            label="Tipo de sistema"
+            value={draft.systemType}
+            onChange={(v) => set("systemType", v)}
+            required
+            helper="Ex.: SISTEMA DE CARREGAMENTO, SISTEMA DE DESCARREGAMENTO, Telemetria. Na calibração, tipos iguais aparecem juntos."
+          />
+          <Field
+            label="Local da instalação"
+            value={draft.installLocation}
+            onChange={(v) => set("installLocation", v)}
+          />
+          <Field
+            label="Tag do sistema"
+            value={draft.tag}
+            onChange={(v) => set("tag", v)}
+          />
+        </div>
+      </section>
 
-      {roles.map((role) => {
-        const list = draft.instruments.filter((item) => item.role === role);
-        return (
-          <section key={role} className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <h4 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brass">
-                {ROLE_PLURAL[role]} · {list.length}
-              </h4>
+      <section className="space-y-3">
+        <p className={sectionClass}>Tipo de equipamento</p>
+        <p className={helperClass}>
+          Em Coriolis costuma haver preset e/ou transmissor; PT100 e densímetro
+          entram quando o sistema tiver.
+        </p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de equipamento">
+          {KIND_OPTIONS.map((option) => {
+            const selected = draft.kind === option.value;
+            return (
               <button
+                key={option.value}
                 type="button"
-                onClick={() => addInstrument(role)}
-                className="rounded-lg border border-navy/15 bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:border-brass/40"
+                aria-pressed={selected}
+                onClick={() => set("kind", option.value)}
+                className={
+                  selected
+                    ? "rounded-full border border-navy bg-navy px-4 py-2 text-sm font-semibold text-paper"
+                    : "rounded-full border border-navy/15 bg-white px-4 py-2 text-sm font-medium text-navy hover:border-brass/50"
+                }
               >
-                + {instrumentRoleLabel(role)}
+                {option.label}
               </button>
-            </div>
-            {list.length === 0 ? (
-              <p className="text-xs text-navy/45">Nenhum cadastrado.</p>
-            ) : (
-              list.map((item, index) => (
+            );
+          })}
+        </div>
+      </section>
+
+      {showsPresetHeader(draft.kind) && draft.kind !== "transmitter" ? (
+        <section className="space-y-3">
+          <p className={sectionClass}>Preset</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field
+              label="Fabricante"
+              value={draft.manufacturer}
+              onChange={(v) => set("manufacturer", v)}
+            />
+            <Field label="Modelo" value={draft.model} onChange={(v) => set("model", v)} />
+            <Field
+              label="Número de série"
+              value={draft.serialNumber}
+              onChange={(v) => set("serialNumber", v)}
+            />
+            <Field
+              label="Tag do preset"
+              value={draft.assemblyTag}
+              onChange={(v) => set("assemblyTag", v)}
+            />
+          </div>
+        </section>
+      ) : null}
+
+      {counted.length > 0 ? (
+        <section className="space-y-3">
+          <p className={sectionClass}>Quantidade de instrumentos no sistema</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {counted.map((role) => {
+              const count = draft.instruments.filter((item) => item.role === role).length;
+              const min =
+                role === "pt100" ? minPt100 : role === "densimeter" ? minDensimeter : 0;
+              return (
+                <CountField
+                  key={role}
+                  label={COUNT_LABEL[role]}
+                  value={count}
+                  onChange={(value) => setRoleCount(role, Math.max(min, value))}
+                />
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="space-y-3">
+        <p className={sectionClass}>Cadastro de cada instrumento</p>
+        <p className={helperClass}>
+          {draft.kind === "mesh"
+            ? "Informe a malha deste sistema."
+            : "Abre um bloco para cada item. Em PT100 a malha correspondente já vem junto."}
+        </p>
+        {roles.map((role) => {
+          const list = draft.instruments.filter((item) => item.role === role);
+          const isCounted = counted.includes(role);
+          return (
+            <div key={role} className="space-y-3">
+              {list.length === 0 ? (
+                <p className="text-xs text-navy/45">
+                  Nenhum {instrumentRoleLabel(role).toLowerCase()} cadastrado.
+                </p>
+              ) : null}
+              {list.map((item, index) => (
                 <InstrumentCard
                   key={item.id}
                   item={item}
-                  index={index}
+                  title={`${instrumentRoleLabel(role)} ${index + 1}`}
                   onChange={(patch) => patchInstrument(item.id, patch)}
-                  onRemove={() => removeInstrument(item.id)}
+                  onRemove={
+                    isCounted ? undefined : () => removeInstrument(item.id)
+                  }
                 />
-              ))
-            )}
-          </section>
-        );
-      })}
-      {hiddenCount > 0 ? (
-        <p className="text-xs text-navy/50">
-          {hiddenCount} instrumento(s) de outro tipo de conjunto ficam
-          guardados, sem aparecer aqui.
-        </p>
-      ) : null}
+              ))}
+              {!isCounted ? (
+                <button
+                  type="button"
+                  onClick={() => addInstrument(role)}
+                  className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-xs font-semibold text-navy hover:border-brass/40"
+                >
+                  + {instrumentRoleLabel(role)}
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+        {hiddenCount > 0 ? (
+          <p className="text-xs text-navy/50">
+            {hiddenCount} instrumento(s) de outro tipo de conjunto ficam
+            guardados, sem aparecer aqui.
+          </p>
+        ) : null}
+      </section>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-navy/10 pt-4">
         <button
           type="submit"
           disabled={pending}
