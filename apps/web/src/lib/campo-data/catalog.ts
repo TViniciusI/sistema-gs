@@ -211,13 +211,28 @@ export async function saveCampoCalibration(input: {
       ok: false,
       id,
       skipped: true,
-      error: String(
-        result.reason ||
-          "Planilha preservou versão mais forte (não sobrescreveu).",
-      ),
+      error: calibSkipMessage(String(result.reason || "")),
     };
   }
   return { ok: true, id };
+}
+
+function calibSkipMessage(reason: string): string {
+  switch (reason) {
+    case "preserve_stronger_same_id":
+    case "preserve_stronger_same_number":
+      return "A planilha manteve a versão que já tem mais medições neste certificado. Confira se as leituras foram salvas e tente de novo.";
+    case "preserve_newer_same_id":
+      return "Já existe uma versão mais recente deste certificado na planilha. Atualize a página e abra de novo.";
+    case "preserve_done":
+      return "Este certificado já está concluído na planilha. Não dá para rebaixar pelo escritório.";
+    case "deleted":
+      return "Este certificado foi apagado na planilha e não pode ser recriado por este caminho.";
+    default:
+      return reason
+        ? `Planilha não sobrescreveu (${reason}).`
+        : "Planilha preservou a versão mais forte (não sobrescreveu).";
+  }
 }
 
 export function newCalibrationId() {

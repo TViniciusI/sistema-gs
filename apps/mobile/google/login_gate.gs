@@ -3049,6 +3049,15 @@ function ensureCalibsSheet_(ss) {
   return sheet;
 }
 
+function calibHasNum_(value) {
+  if (value === null || value === undefined || value === '') return false;
+  if (typeof value === 'number') return !isNaN(value);
+  const t = String(value).trim();
+  if (!t) return false;
+  return !isNaN(Number(t.replace(',', '.')));
+}
+
+/** Conta leituras preenchidas — alinhado ao hasMeasurements do app. */
 function calibFillCount_(rec) {
   if (!rec || typeof rec !== 'object') return 0;
   var n = 0;
@@ -3058,19 +3067,56 @@ function calibFillCount_(rec) {
     for (var j = 0; j < ver.length; j++) {
       var o = ver[j].objectVolume;
       var s = ver[j].standardVolume;
-      if ((o !== null && o !== '' && o !== 0) || (s !== null && s !== '' && s !== 0)) {
-        n++;
-      }
+      if (calibHasNum_(o) || calibHasNum_(s)) n++;
     }
   }
   var generic = rec.genericPoints || [];
   for (var g = 0; g < generic.length; g++) {
-    if (generic[g] && (generic[g].objectValue || generic[g].standardValue)) n++;
+    var gp = generic[g];
+    if (!gp) continue;
+    // Schema atual (app/escritório): cycles[].standard / instrument.
+    // Schema legado: objectValue / standardValue no ponto.
+    if (
+      calibHasNum_(gp.objectValue) ||
+      calibHasNum_(gp.standardValue) ||
+      calibHasNum_(gp.oldFactor) ||
+      calibHasNum_(gp.newValue)
+    ) {
+      n++;
+    }
+    var cycleLists = [gp.cycles || [], gp.conferences || []];
+    for (var cl = 0; cl < cycleLists.length; cl++) {
+      var cycles = cycleLists[cl];
+      for (var k = 0; k < cycles.length; k++) {
+        var cy = cycles[k] || {};
+        if (
+          calibHasNum_(cy.standard) ||
+          calibHasNum_(cy.instrument) ||
+          calibHasNum_(cy.objectValue) ||
+          calibHasNum_(cy.standardValue) ||
+          calibHasNum_(cy.temperature)
+        ) {
+          n++;
+        }
+      }
+    }
   }
   var channels = rec.telemetryChannels || [];
   for (var c = 0; c < channels.length; c++) {
-    var reads = (channels[c] && channels[c].readings) || [];
-    if (reads.length) n += reads.length;
+    var ch = channels[c] || {};
+    // Schema atual: found[] / left[] com standard+instrument.
+    var takes = [].concat(ch.found || [], ch.left || [], ch.readings || []);
+    for (var t = 0; t < takes.length; t++) {
+      var take = takes[t] || {};
+      if (
+        calibHasNum_(take.standard) ||
+        calibHasNum_(take.instrument) ||
+        calibHasNum_(take.objectValue) ||
+        calibHasNum_(take.standardValue)
+      ) {
+        n++;
+      }
+    }
   }
   return n;
 }
