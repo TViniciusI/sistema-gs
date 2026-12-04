@@ -29,6 +29,7 @@ export {
   calibrationsForOs,
   campoAppUrl,
   certificatesForOs,
+  certificatesForOsLight,
   DEFAULT_TECHNICIAN_CARGO,
   formatRdoDate,
   formatRdoSignedAt,

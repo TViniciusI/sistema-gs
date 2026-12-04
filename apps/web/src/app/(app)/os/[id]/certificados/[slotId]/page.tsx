@@ -7,13 +7,11 @@ import {
   buildCalibrationWorkbench,
   campoAppUrl,
   certificatesForOs,
-  findDriveCertForNumber,
   getCampoCalibration,
   getCampoOrder,
   getCampoPublicCertificate,
   kindLabel,
   listCampoCalibrations,
-  listCampoOsDriveFiles,
   publicCertUrl,
   resolveCampoOsNumber,
 } from "@/lib/campo-data";
@@ -39,17 +37,12 @@ export default async function OsCertificadoDetailPage({
   params: Promise<{ id: string; slotId: string }>;
 }) {
   const { id, slotId } = await params;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, calibrations, drivePrefetch] = await Promise.all([
+  void resolveCampoOsNumber(id);
+  const [os, calibrations] = await Promise.all([
     getCampoOrder(id),
     listCampoCalibrations(),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
   ]);
   if (!os) notFound();
-  const listing =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
 
   const rows = certificatesForOs(os, calibrations);
   const row =
@@ -78,10 +71,6 @@ export default async function OsCertificadoDetailPage({
     jobId: job?.id || slot.jobId,
     osId: os.id,
   });
-  const drivePdf = findDriveCertForNumber(
-    listing.files,
-    slot.certificateNumber || job?.number || "",
-  );
   const workbench = buildCalibrationWorkbench(job?.raw);
 
   return (
@@ -115,16 +104,6 @@ export default async function OsCertificadoDetailPage({
                       : "neutral"
                 }
               />
-              {drivePdf ? (
-                <a
-                  href={drivePdf.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
-                >
-                  PDF Drive ↗
-                </a>
-              ) : null}
               <Link
                 href={`/os/${os.id}/certificados?kind=${encodeURIComponent(slot.kind)}`}
                 className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"

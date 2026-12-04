@@ -9,10 +9,8 @@ import { Icons } from "@/components/icons";
 import { StatusPill } from "@/components/ui";
 import { getProfile } from "@/lib/auth";
 import {
-  listCampoCalibrations,
   listCampoClients,
   listCampoOrders,
-  listCampoStandards,
   listCampoUsers,
 } from "@/lib/campo-data";
 import {
@@ -63,21 +61,12 @@ function Panel({
 }
 
 export default async function DashboardPage() {
-  const [
-    profile,
-    orders,
-    clients,
-    users,
-    calibrations,
-    standards,
-    greetFull,
-  ] = await Promise.all([
+  // Home sem listcalib/liststandards — só OS, clientes e equipe (cacheados).
+  const [profile, orders, clients, users, greetFull] = await Promise.all([
     getProfile(),
     listCampoOrders(),
     listCampoClients(),
     listCampoUsers(),
-    listCampoCalibrations(),
-    listCampoStandards(),
     getGreetWithFullName(),
   ]);
 
@@ -86,12 +75,6 @@ export default async function DashboardPage() {
     return s !== "encerrada";
   });
   const pendingUsers = users.filter((u) => u.status === "pendente");
-  const dueStandards = standards.filter((s) => {
-    if (!s.validity) return false;
-    const t = Date.parse(s.validity);
-    if (!Number.isFinite(t)) return false;
-    return t - Date.now() < 1000 * 60 * 60 * 24 * 60;
-  });
 
   const fullName = profile?.full_name || "GS";
   const firstName = greetFull ? fullName : fullName.split(/\s+/)[0];
@@ -124,18 +107,18 @@ export default async function DashboardPage() {
     },
     {
       label: "Calibrações",
-      value: calibrations.length,
-      hint: "registros no Campo",
+      value: "→",
+      hint: "abrir lista no Campo",
       href: "/calibracao",
       accent: false,
     },
     {
       label: "Atenções",
-      value: pendingUsers.length + dueStandards.length,
+      value: pendingUsers.length,
       hint:
         pendingUsers.length > 0
           ? `${pendingUsers.length} acesso(s) pendente(s)`
-          : `${dueStandards.length} padrão(ões) a vencer`,
+          : "Padrões em /vencimentos",
       href: pendingUsers.length > 0 ? "/equipe" : "/vencimentos",
       accent: false,
     },

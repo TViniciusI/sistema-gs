@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { loadOsDriveListingAction } from "@/app/(app)/os/drive-actions";
 import {
+  classifyDriveFile,
   driveFileKindLabel,
   type DriveFileKind,
 } from "@/lib/campo-data/os-drive-ui";
@@ -19,6 +21,8 @@ export type ArquivoOsBundle = {
   folderUrl: string;
   open: boolean;
   items: ArquivoGalleryItem[];
+  /** Se true, items começam vazios e o Drive carrega ao escolher a OS. */
+  lazy?: boolean;
 };
 
 const KIND_FILTERS: Array<{ key: "all" | DriveFileKind; label: string }> = [
@@ -43,10 +47,20 @@ function parseKind(raw: string | null): "all" | DriveFileKind {
   return "all";
 }
 
+function sortGalleryItems(items: ArquivoGalleryItem[]) {
+  return [...items].sort((a, b) => {
+    const kindRank = (k: string) =>
+      ({ rdo: 0, certificate: 1, book: 2, photo: 3, label: 4, other: 5 }[k] ?? 9);
+    const kr = kindRank(a.kind) - kindRank(b.kind);
+    if (kr !== 0) return kr;
+    return a.file.name.localeCompare(b.file.name, "pt-BR");
+  });
+}
+
 export function ArquivosBrowser({
   driveEmail,
   driveRootUrl,
-  bundles,
+  bundles: initialBundles,
 }: {
   driveEmail: string;
   driveRootUrl: string;
@@ -55,12 +69,32 @@ export function ArquivosBrowser({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const withFiles = bundles.filter((b) => b.items.length > 0);
+  const [loadedItems, setLoadedItems] = useState<
+    Record<string, ArquivoGalleryItem[]>
+  >({});
+  const [folderOverrides, setFolderOverrides] = useState<Record<string, string>>(
+    {},
+  );
+  const [loadErrorByOs, setLoadErrorByOs] = useState<Record<string, string>>(
+    {},
+  );
+
+  const bundles = useMemo(
+    () =>
+      initialBundles.map((bundle) => {
+        const items = loadedItems[bundle.osId];
+        return {
+          ...bundle,
+          folderUrl: folderOverrides[bundle.osId] || bundle.folderUrl,
+          items: items ?? bundle.items,
+          lazy: items ? false : bundle.lazy,
+        };
+      }),
+    [initialBundles, loadedItems, folderOverrides],
+  );
+
   const fallbackOsId =
-    withFiles.find((b) => b.open)?.osId ||
-    withFiles[0]?.osId ||
-    bundles[0]?.osId ||
-    "";
+    bundles.find((b) => b.open)?.osId || bundles[0]?.osId || "";
 
   const paramOs = searchParams.get("os") || "";
   const osFromParam = bundles.some((b) => b.osId === paramOs)
@@ -69,20 +103,76 @@ export function ArquivosBrowser({
       ? bundles.find((b) => b.osNumber === paramOs)!.osId
       : "";
 
-  const [osId, setOsId] = useState(osFromParam || fallbackOsId);
-  const [kind, setKind] = useState<"all" | DriveFileKind>(() =>
-    parseKind(searchParams.get("kind")),
+  const [pickedOsId, setPickedOsId] = useState("");
+  const [pickedKind, setPickedKind] = useState<"all" | DriveFileKind | null>(
+    null,
   );
   const [showClosed, setShowClosed] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [osVisibleCount, setOsVisibleCount] = useState(OS_PAGE_SIZE);
 
+  const osId = osFromParam || pickedOsId || fallbackOsId;
+  const kind = pickedKind ?? parseKind(searchParams.get("kind"));
+  const selected = bundles.find((b) => b.osId === osId) || null;
+
   useEffect(() => {
-    if (osFromParam && osFromParam !== osId) setOsId(osFromParam);
-    const nextKind = parseKind(searchParams.get("kind"));
-    setKind((prev) => (prev === nextKind ? prev : nextKind));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync from URL only
-  }, [osFromParam, searchParams]);
+    if (!selected?.lazy) return;
+    if (loadedItems[selected.osId]) return;
+
+    let dead = false;
+    const osKey = selected.osId;
+    const osNumber = selected.osNumber;
+    const clientName = selected.clientName;
+
+    void loadOsDriveListingAction(osNumber)
+      .then((listing) => {
+        if (dead) return;
+        const items: ArquivoGalleryItem[] = [];
+        for (const file of listing.files) {
+          const fileKind = classifyDriveFile(file);
+          if (
+            fileKind === "other" &&
+            file.name.toLowerCase().endsWith(".json")
+          ) {
+            continue;
+          }
+          items.push({
+            file,
+            kind: fileKind,
+            osId: osKey,
+            osNumber,
+            clientName,
+          });
+        }
+        setLoadedItems((prev) => ({
+          ...prev,
+          [osKey]: sortGalleryItems(items),
+        }));
+        if (listing.folderUrl) {
+          setFolderOverrides((prev) => ({
+            ...prev,
+            [osKey]: listing.folderUrl,
+          }));
+        }
+        setLoadErrorByOs((prev) => {
+          if (!prev[osKey]) return prev;
+          const next = { ...prev };
+          delete next[osKey];
+          return next;
+        });
+      })
+      .catch(() => {
+        if (dead) return;
+        setLoadErrorByOs((prev) => ({
+          ...prev,
+          [osKey]: "Não deu para listar o Drive desta OS agora.",
+        }));
+      });
+
+    return () => {
+      dead = true;
+    };
+  }, [selected, loadedItems]);
 
   const osList = useMemo(() => {
     const open = bundles.filter((b) => b.open);
@@ -98,8 +188,6 @@ export function ArquivosBrowser({
     }
     return slice;
   }, [osList, osVisibleCount, osId]);
-
-  const selected = bundles.find((b) => b.osId === osId) || null;
 
   const kindCounts = useMemo(() => {
     const map: Record<string, number> = { all: selected?.items.length || 0 };
@@ -117,6 +205,12 @@ export function ArquivosBrowser({
   }, [selected, kind]);
 
   const shown = filtered.slice(0, visibleCount);
+  const isLoading = Boolean(
+    selected?.lazy &&
+      !loadedItems[selected.osId] &&
+      !loadErrorByOs[selected.osId],
+  );
+  const loadError = selected ? loadErrorByOs[selected.osId] || null : null;
 
   function writeQuery(nextOs: string, nextKind: "all" | DriveFileKind) {
     const params = new URLSearchParams();
@@ -127,14 +221,14 @@ export function ArquivosBrowser({
   }
 
   function pickOs(id: string) {
-    setOsId(id);
-    setKind("all");
+    setPickedOsId(id);
+    setPickedKind("all");
     setVisibleCount(PAGE_SIZE);
     writeQuery(id, "all");
   }
 
   function pickKind(next: "all" | DriveFileKind) {
-    setKind(next);
+    setPickedKind(next);
     setVisibleCount(PAGE_SIZE);
     writeQuery(osId, next);
   }
@@ -151,8 +245,8 @@ export function ArquivosBrowser({
               Arquivos por OS
             </h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-navy/60">
-              Conta {driveEmail || "—"}. Escolha a ordem abaixo e veja RDO,
-              certificados e fotos com capa.
+              Conta {driveEmail || "—"}. Escolha a ordem abaixo — o Drive carrega
+              só da OS selecionada.
             </p>
           </div>
           <a
@@ -212,7 +306,7 @@ export function ArquivosBrowser({
                           active ? "text-brass" : "text-navy/40",
                         ].join(" ")}
                       >
-                        {bundle.items.length}
+                        {bundle.lazy ? "…" : bundle.items.length}
                       </span>
                     </span>
                     <span
@@ -256,8 +350,10 @@ export function ArquivosBrowser({
                 GS {selected.osNumber}
               </h2>
               <p className="mt-1 text-sm text-navy/55">
-                {selected.clientName || "—"} · {selected.items.length}{" "}
-                arquivo(s)
+                {selected.clientName || "—"}
+                {isLoading
+                  ? " · carregando Drive…"
+                  : ` · ${selected.items.length} arquivo(s)`}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -280,91 +376,103 @@ export function ArquivosBrowser({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {KIND_FILTERS.map((chip) => {
-              const count = kindCounts[chip.key] || 0;
-              if (chip.key !== "all" && count === 0) return null;
-              const active = kind === chip.key;
-              return (
-                <button
-                  key={chip.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => pickKind(chip.key)}
-                  className={[
-                    "rounded-xl px-3 py-2 text-sm font-medium transition",
-                    active
-                      ? "bg-navy text-paper"
-                      : "border border-navy/15 bg-white text-navy hover:border-brass/40",
-                  ].join(" ")}
-                >
-                  {chip.label}
-                  <span className={active ? "text-brass" : "text-navy/40"}>
-                    {" "}
-                    · {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {filtered.length === 0 ? (
+          {isLoading ? (
+            <p className="rounded-2xl border border-navy/10 bg-white px-4 py-12 text-center text-sm text-navy/55">
+              Buscando arquivos no Google Drive…
+            </p>
+          ) : loadError ? (
             <p className="rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
-              Sem arquivos deste tipo nesta OS.
-              {selected.folderUrl ? (
-                <>
-                  {" "}
-                  <a
-                    href={selected.folderUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-navy underline"
-                  >
-                    Abrir pasta no Drive
-                  </a>
-                </>
-              ) : null}
+              {loadError}
             </p>
           ) : (
             <>
-              <p className="text-sm text-navy/55">
-                {filtered.length}{" "}
-                {kind === "all"
-                  ? "arquivo(s)"
-                  : driveFileKindLabel(kind).toLowerCase()}
-                {shown.length < filtered.length
-                  ? ` · mostrando ${shown.length}`
-                  : ""}
-              </p>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {shown.map((item) => (
-                  <DriveFileCard
-                    key={`${item.osId}-${item.file.id}`}
-                    file={item.file}
-                    kind={item.kind}
-                    osNumber={item.osNumber}
-                    clientName={item.clientName}
-                    docsHref={`/os/${item.osId}/documentos`}
-                  />
-                ))}
+              <div className="flex flex-wrap gap-2">
+                {KIND_FILTERS.map((chip) => {
+                  const count = kindCounts[chip.key] || 0;
+                  if (chip.key !== "all" && count === 0) return null;
+                  const active = kind === chip.key;
+                  return (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => pickKind(chip.key)}
+                      className={[
+                        "rounded-xl px-3 py-2 text-sm font-medium transition",
+                        active
+                          ? "bg-navy text-paper"
+                          : "border border-navy/15 bg-white text-navy hover:border-brass/40",
+                      ].join(" ")}
+                    >
+                      {chip.label}
+                      <span className={active ? "text-brass" : "text-navy/40"}>
+                        {" "}
+                        · {count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              {shown.length < filtered.length ? (
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                    className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
-                  >
-                    Mostrar mais ({filtered.length - shown.length})
-                  </button>
-                </div>
-              ) : null}
+
+              {filtered.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
+                  Sem arquivos deste tipo nesta OS.
+                  {selected.folderUrl ? (
+                    <>
+                      {" "}
+                      <a
+                        href={selected.folderUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-navy underline"
+                      >
+                        Abrir pasta no Drive
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm text-navy/55">
+                    {filtered.length}{" "}
+                    {kind === "all"
+                      ? "arquivo(s)"
+                      : driveFileKindLabel(kind).toLowerCase()}
+                    {shown.length < filtered.length
+                      ? ` · mostrando ${shown.length}`
+                      : ""}
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {shown.map((item) => (
+                      <DriveFileCard
+                        key={`${item.osId}-${item.file.id}`}
+                        file={item.file}
+                        kind={item.kind}
+                        osNumber={item.osNumber}
+                        clientName={item.clientName}
+                        docsHref={`/os/${item.osId}/documentos`}
+                      />
+                    ))}
+                  </div>
+                  {shown.length < filtered.length ? (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+                        className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
+                      >
+                        Mostrar mais ({filtered.length - shown.length})
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </>
           )}
         </section>
       ) : (
         <p className="rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
-          Nenhuma OS com pasta/arquivos para listar.
+          Nenhuma OS para listar.
         </p>
       )}
     </div>

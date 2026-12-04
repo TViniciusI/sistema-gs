@@ -5,17 +5,15 @@ import {
   type CatalogAlertItem,
 } from "@/components/certificados/os-catalog-alert";
 import { OsCertificadosBoard } from "@/components/certificados/os-certificados-board";
-import { OsDrivePanel } from "@/components/os/os-drive-panel";
+import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import { PageHeader } from "@/components/ui";
 import { getProfile } from "@/lib/auth";
 import {
   campoAppUrl,
   certificatesForOs,
-  findDriveCertForNumber,
   getCampoOrder,
   groupCertificatesByKind,
   listCampoCalibrations,
-  listCampoOsDriveFiles,
   loadOsCatalogCheck,
   rawOsSlots,
   resolveCampoOsNumber,
@@ -37,17 +35,13 @@ export default async function OsCertificadosPage({
 }) {
   const { id } = await params;
   const { kind: kindFilter } = await searchParams;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, calibrations, drivePrefetch] = await Promise.all([
+  void resolveCampoOsNumber(id);
+  // Drive em segundo plano — listosdrive não bloqueia a grade de certificados.
+  const [os, calibrations] = await Promise.all([
     getCampoOrder(id),
     listCampoCalibrations(),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
   ]);
   if (!os) notFound();
-  const driveListing =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
 
   const rows = certificatesForOs(os, calibrations);
   const groups = groupCertificatesByKind(rows);
@@ -149,7 +143,7 @@ export default async function OsCertificadosPage({
 
       <OsCatalogAlert osId={os.id} items={alertItems} canFix={canFix} />
 
-      <OsDrivePanel listing={driveListing} focus="certificates" />
+      <LazyOsDrivePanel osNumber={os.number} focus="certificates" />
 
       <OsCertificadosBoard
         osId={os.id}
@@ -161,10 +155,6 @@ export default async function OsCertificadosPage({
           items: group.items.map((row) => {
             const slot = row.slot;
             const job = row.job;
-            const pdf = findDriveCertForNumber(
-              driveListing.files,
-              slot.certificateNumber || job?.number || "",
-            );
             const raw = (job?.raw || {}) as Record<string, unknown>;
             const slotRaw = rawById.get(slot.id) || {};
             const stale = staleById.get(slot.id);
@@ -180,8 +170,9 @@ export default async function OsCertificadosPage({
               installLocation: slot.installLocation || text(raw.site),
               jobStatus: job?.status || "",
               hasCalibration: row.hasCalibration,
-              hasPdf: Boolean(pdf),
-              pdfUrl: pdf?.url || "",
+              // PDFs oficiais ficam no painel Drive (lazy); grade não espera listosdrive.
+              hasPdf: false,
+              pdfUrl: "",
               calibrationDate: text(raw.calibrationDate),
               nextCalibrationDate: text(raw.nextCalibrationDate),
               technicianName: stripDevTestPersonNames(

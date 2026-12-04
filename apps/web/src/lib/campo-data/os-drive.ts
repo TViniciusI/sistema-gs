@@ -57,7 +57,7 @@ async function fetchCampoOsDriveFiles(
 ): Promise<CampoOsDriveListing> {
   const payload = await gateGet(
     { action: "listosdrive", osNumber: number },
-    { withToken: true, timeoutMs: 60_000 },
+    { withToken: true, timeoutMs: 45_000 },
   );
 
   const known = getKnownOsDriveFolders(number);

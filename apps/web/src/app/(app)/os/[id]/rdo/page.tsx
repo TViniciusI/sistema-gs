@@ -1,14 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { OsDrivePanel } from "@/components/os/os-drive-panel";
+import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import { RdoServiceReport } from "@/components/os/rdo-service-report";
 import { PageHeader } from "@/components/ui";
 import {
   campoAppUrl,
-  findDriveRdoForDate,
   getCampoOrder,
-  listCampoOsDriveFiles,
   parseOsRdoMeta,
   parseOsRdos,
   resolveCampoOsNumber,
@@ -25,26 +23,16 @@ export default async function OsRdoPage({
 }) {
   const { id } = await params;
   const { rdo: rdoFilter } = await searchParams;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, drivePrefetch] = await Promise.all([
-    getCampoOrder(id),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
-  ]);
+  void resolveCampoOsNumber(id);
+  const os = await getCampoOrder(id);
   if (!os) notFound();
 
   const meta = parseOsRdoMeta(os);
   const rdos = parseOsRdos(os);
-  const drive =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
   const selected =
-    (rdoFilter
-      ? rdos.find((r) => r.id === rdoFilter)
-      : null) || rdos[0] || null;
-  const selectedPdf = selected
-    ? findDriveRdoForDate(drive.files, selected.date)
-    : null;
+    (rdoFilter ? rdos.find((r) => r.id === rdoFilter) : null) ||
+    rdos[0] ||
+    null;
 
   return (
     <div className="space-y-6">
@@ -100,7 +88,7 @@ export default async function OsRdoPage({
       ) : null}
 
       <div className="no-print">
-        <OsDrivePanel listing={drive} focus="rdo" />
+        <LazyOsDrivePanel osNumber={os.number} focus="rdo" />
       </div>
 
       <PrintToolbar
@@ -108,18 +96,6 @@ export default async function OsRdoPage({
           selected
             ? `Relatório de Serviço · OS ${os.number}`
             : `RDO · OS GS ${os.number}`
-        }
-        extra={
-          selectedPdf ? (
-            <a
-              href={selectedPdf.url}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl border border-navy/15 bg-paper px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
-            >
-              PDF oficial do dia ↗
-            </a>
-          ) : null
         }
       />
 
@@ -129,7 +105,6 @@ export default async function OsRdoPage({
         </p>
       ) : (
         <div className="space-y-8 print:space-y-0">
-          {/* Na tela: o selecionado; na impressão: todos os dias, um por página */}
           <div className="print:hidden">
             <RdoServiceReport
               osNumber={os.number}
