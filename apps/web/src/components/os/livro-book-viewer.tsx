@@ -31,7 +31,8 @@ const BOOK_CSS = `
 .gc-book-cover-strip{position:absolute;top:0;bottom:0;background-repeat:no-repeat;background-size:100% 100%;pointer-events:none}
 .gc-book-cover-strip-l{left:0;width:12%;background-image:url("/cert/cover_left.jpg")}
 .gc-book-cover-strip-r{right:0;width:26%;background-image:url("/cert/cover_right.jpg")}
-.gc-book-cover-logo{position:relative;z-index:1;height:48pt;width:auto;max-width:180pt;display:block;object-fit:contain;align-self:flex-start;flex:none}
+/* Logo via background — evita stretch do <img> em flex/print. */
+.gc-book-cover-logo{position:relative;z-index:1;flex:0 0 auto;align-self:flex-start;width:51pt;height:48pt;background:url("/cert/logo_gold_cover_hd.png") no-repeat left center/contain}
 .gc-book-cover-body{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;flex:1;width:100%;min-height:0}
 .gc-book-kicker{font-size:9pt;font-weight:700;color:#F1A93A;letter-spacing:1.8pt;margin:0}
 .gc-book-rule{width:52pt;height:3.2pt;background:#E0A83A;margin:14pt 0 18pt;flex:none}
@@ -53,7 +54,7 @@ const BOOK_CSS = `
 .gc-book-sep-title{margin-top:14pt;font-size:26pt;font-weight:700;color:#2B2B2B;line-height:1.15}
 .gc-book-sep-sub{margin-top:12pt;font-size:12pt;color:#6B6560}
 .gc-book-sep-os{margin-top:auto;text-align:center;font-size:10pt;font-weight:700;color:#6B6560}
-.gc-book-final .gc-book-cover-logo{height:42pt}
+.gc-book-final .gc-book-cover-logo{width:45pt;height:42pt}
 .gc-book-final-title{font-size:9pt;font-weight:700;color:#F1A93A;letter-spacing:2.4pt;margin:0}
 .gc-book-final-rule{width:44pt;height:2.4pt;background:#E0A83A;margin:10pt 0 18pt;flex:none}
 .gc-book-final-row{margin:0 0 7pt;font-size:10.5pt;line-height:1.35;color:#fff}
@@ -239,11 +240,10 @@ export function LivroBookViewer({
                       className="gc-book-cover-strip gc-book-cover-strip-r"
                       aria-hidden
                     />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <div
                       className="gc-book-cover-logo"
-                      src="/cert/logo_gold_cover_hd.png"
-                      alt="GS Soluções"
+                      role="img"
+                      aria-label="GS Soluções"
                     />
                     <div className="gc-book-cover-body">
                       <div className="gc-book-spacer-sm" />
@@ -370,11 +370,10 @@ export function LivroBookViewer({
                       className="gc-book-cover-strip gc-book-cover-strip-r"
                       aria-hidden
                     />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <div
                       className="gc-book-cover-logo"
-                      src="/cert/logo_gold_cover_hd.png"
-                      alt="GS Soluções"
+                      role="img"
+                      aria-label="GS Soluções"
                     />
                     <div className="gc-book-cover-body">
                       <div className="gc-book-spacer-sm" />
