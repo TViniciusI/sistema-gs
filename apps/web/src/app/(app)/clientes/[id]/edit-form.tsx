@@ -2,11 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import type { ClientNameSuggestions } from "@/components/clientes/client-create-form";
+import {
+  SuggestInput,
+  uniqueSuggestions,
+} from "@/components/ui/suggest-input";
 import { updateClienteAction } from "../actions";
 
 export function ClientEditForm({
   clientId,
   defaults,
+  suggestions,
 }: {
   clientId: string;
   defaults: {
@@ -20,6 +26,7 @@ export function ClientEditForm({
     basePhone: string;
     sites: string;
   };
+  suggestions?: ClientNameSuggestions;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -31,16 +38,20 @@ export function ClientEditForm({
     setValues((prev) => ({ ...prev, [key]: value }));
   }
 
+  const requesterOptions = uniqueSuggestions(suggestions?.requesters ?? []);
+  const baseNameOptions = uniqueSuggestions(suggestions?.baseNames ?? []);
+  const cargoOptions = uniqueSuggestions(suggestions?.cargos ?? []);
+
   const fields = [
-    ["name", "Razão / nome", "md:col-span-2"],
-    ["requester", "Solicitante", ""],
-    ["city", "Cidade", ""],
-    ["state", "UF", ""],
-    ["baseName", "Responsável base", ""],
-    ["baseCargo", "Cargo", ""],
-    ["baseEmail", "E-mail", ""],
-    ["basePhone", "Telefone", ""],
-    ["sites", "Sites (separados por |)", "md:col-span-2"],
+    ["name", "Razão / nome", "md:col-span-2", null as string[] | null],
+    ["requester", "Solicitante", "", requesterOptions],
+    ["city", "Cidade", "", null],
+    ["state", "UF", "", null],
+    ["baseName", "Responsável base", "", baseNameOptions],
+    ["baseCargo", "Cargo", "", cargoOptions],
+    ["baseEmail", "E-mail", "", null],
+    ["basePhone", "Telefone", "", null],
+    ["sites", "Sites (separados por |)", "md:col-span-2", null],
   ] as const;
 
   return (
@@ -65,16 +76,27 @@ export function ClientEditForm({
       }}
     >
       <div className="grid gap-3 md:grid-cols-2">
-        {fields.map(([key, label, span]) => (
+        {fields.map(([key, label, span, options]) => (
           <label key={key} className={`block text-sm ${span}`}>
             <span className="text-[11px] uppercase tracking-wide text-navy/45">
               {label}
             </span>
-            <input
-              value={values[key]}
-              onChange={(e) => set(key, e.target.value)}
-              className="mt-1 w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-navy outline-none focus:border-brass"
-            />
+            {options && options.length > 0 ? (
+              <SuggestInput
+                value={values[key]}
+                onChange={(e) => set(key, e.target.value)}
+                suggestions={options}
+                listId={`client-edit-${key}`}
+                className="mt-1 w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-navy outline-none focus:border-brass"
+                placeholder="Digite ou escolha uma opção já usada"
+              />
+            ) : (
+              <input
+                value={values[key]}
+                onChange={(e) => set(key, e.target.value)}
+                className="mt-1 w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-navy outline-none focus:border-brass"
+              />
+            )}
           </label>
         ))}
       </div>

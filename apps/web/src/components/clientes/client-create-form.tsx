@@ -9,8 +9,19 @@ import { useCnpjLookup } from "@/hooks/use-cnpj-lookup";
 import { CLIENT_ASSEMBLY_KINDS } from "@/lib/campo-data/labels";
 import { createClienteAction } from "@/app/(app)/clientes/actions";
 import type { CampoClientSystemInput } from "@/lib/campo-data/clients";
+import {
+  SuggestInput,
+  uniqueSuggestions,
+} from "@/components/ui/suggest-input";
 
 type SystemDraft = CampoClientSystemInput;
+
+export type ClientNameSuggestions = {
+  requesters: string[];
+  baseNames: string[];
+  cargos: string[];
+  services: string[];
+};
 
 function emptySystem(): SystemDraft {
   return {
@@ -31,13 +42,22 @@ function emptySystem(): SystemDraft {
 const inputClass =
   "mt-1 w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-navy outline-none focus:border-brass";
 
-export function ClientCreateForm() {
+export function ClientCreateForm({
+  suggestions,
+}: {
+  suggestions?: ClientNameSuggestions;
+} = {}) {
   const router = useRouter();
   const { fetchCnpj, loading, error: cnpjError } = useCnpjLookup();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [cnpjMessage, setCnpjMessage] = useState<string | null>(null);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
+
+  const requesterOptions = uniqueSuggestions(suggestions?.requesters ?? []);
+  const baseNameOptions = uniqueSuggestions(suggestions?.baseNames ?? []);
+  const cargoOptions = uniqueSuggestions(suggestions?.cargos ?? []);
+  const serviceOptions = uniqueSuggestions(suggestions?.services ?? []);
 
   const [cnpj, setCnpj] = useState("");
   const [name, setName] = useState("");
@@ -171,19 +191,24 @@ export function ClientCreateForm() {
             <span className="text-[11px] uppercase tracking-wide text-navy/45">
               Solicitante
             </span>
-            <input
+            <SuggestInput
               value={requester}
               onChange={(e) => setRequester(e.target.value)}
+              suggestions={requesterOptions}
+              listId="client-create-requesters"
               className={inputClass}
+              placeholder="Digite ou escolha um nome já usado"
             />
           </label>
           <label className="block text-sm">
             <span className="text-[11px] uppercase tracking-wide text-navy/45">
               Serviço
             </span>
-            <input
+            <SuggestInput
               value={service}
               onChange={(e) => setService(e.target.value)}
+              suggestions={serviceOptions}
+              listId="client-create-services"
               className={inputClass}
               placeholder="Calibração, manutenção…"
             />
@@ -296,20 +321,26 @@ export function ClientCreateForm() {
             <span className="text-[11px] uppercase tracking-wide text-navy/45">
               Nome
             </span>
-            <input
+            <SuggestInput
               value={baseName}
               onChange={(e) => setBaseName(e.target.value)}
+              suggestions={baseNameOptions}
+              listId="client-create-basenames"
               className={inputClass}
+              placeholder="Digite ou escolha um nome já usado"
             />
           </label>
           <label className="block text-sm">
             <span className="text-[11px] uppercase tracking-wide text-navy/45">
               Cargo
             </span>
-            <input
+            <SuggestInput
               value={baseCargo}
               onChange={(e) => setBaseCargo(e.target.value)}
+              suggestions={cargoOptions}
+              listId="client-create-cargos"
               className={inputClass}
+              placeholder="Digite ou escolha um cargo já usado"
             />
           </label>
           <label className="block text-sm">
