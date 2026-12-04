@@ -51,5 +51,5 @@ export async function createEmployeeRecord(formData: FormData) {
     phone: String(formData.get("phone") ?? "").trim(),
     field,
   });
-  redirect("/equipe");
+  redirect("/documentos?tab=ativos");
 }

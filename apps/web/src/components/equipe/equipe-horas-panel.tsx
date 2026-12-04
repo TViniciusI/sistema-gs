@@ -43,11 +43,14 @@ export function EquipeHorasPanel({
   selectedName,
   month,
   rows,
+  basePath = "/documentos",
 }: {
   technicians: HorasTechChip[];
   selectedName: string | null;
   month: string;
   rows: HorasRow[];
+  /** Base da URL do hub RH (padrão: /documentos). */
+  basePath?: string;
 }) {
   const totalMinutes = rows.reduce((sum, r) => sum + r.minutes, 0);
   const days = new Set(rows.map((r) => r.date).filter(Boolean)).size;
@@ -85,7 +88,7 @@ export function EquipeHorasPanel({
             return (
               <Link
                 key={user.email || user.login}
-                href={`/equipe?tab=horas&month=${month}&tech=${encodeURIComponent(user.name)}`}
+                href={`${basePath}?tab=horas&month=${month}&tech=${encodeURIComponent(user.name)}`}
                 className={[
                   "rounded-xl px-3 py-2 text-sm font-medium transition",
                   active
@@ -118,13 +121,13 @@ export function EquipeHorasPanel({
             </div>
             <div className="flex flex-wrap gap-2">
               <Link
-                href={`/equipe?tab=horas&month=${prevYm}${techQ}`}
+                href={`${basePath}?tab=horas&month=${prevYm}${techQ}`}
                 className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm font-medium text-navy hover:border-brass/40"
               >
                 ← Mês anterior
               </Link>
               <Link
-                href={`/equipe?tab=horas&month=${nextYm}${techQ}`}
+                href={`${basePath}?tab=horas&month=${nextYm}${techQ}`}
                 className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm font-medium text-navy hover:border-brass/40"
               >
                 Próximo mês →

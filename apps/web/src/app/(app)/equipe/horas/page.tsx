@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 
-/** Horas de campo vive como subaba de Funcionários. */
 export default async function EquipeHorasRedirect({
   searchParams,
 }: {
@@ -10,5 +9,5 @@ export default async function EquipeHorasRedirect({
   const qs = new URLSearchParams({ tab: "horas" });
   if (params.tech) qs.set("tech", params.tech);
   if (params.month) qs.set("month", params.month);
-  redirect(`/equipe?${qs.toString()}`);
+  redirect(`/documentos?${qs.toString()}`);
 }
