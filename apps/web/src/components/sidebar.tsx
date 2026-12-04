@@ -18,8 +18,7 @@ const GROUPS = [
       { href: "/propostas", label: "Propostas", icon: Icons.clipboard },
       { href: "/arquivos", label: "Arquivos / Drive", icon: Icons.clipboard },
       { href: "/clientes", label: "Clientes e sistemas", icon: Icons.building },
-      { href: "/equipe", label: "Funcionários", icon: Icons.users },
-      { href: "/documentos", label: "Documentos RH", icon: Icons.users },
+      { href: "/documentos", label: "RH / Funcionários", icon: Icons.users },
     ],
   },
   {
@@ -105,8 +104,10 @@ export function Sidebar({
                 const active =
                   item.href === "/"
                     ? pathname === "/"
-                    : item.href === "/equipe"
-                      ? pathname === "/equipe" ||
+                    : item.href === "/documentos"
+                      ? pathname === "/documentos" ||
+                        pathname.startsWith("/documentos/") ||
+                        pathname === "/equipe" ||
                         pathname.startsWith("/equipe/")
                       : pathname.startsWith(item.href);
                 return (

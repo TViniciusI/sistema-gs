@@ -25,10 +25,10 @@ export default function NovoEquipePage() {
             Abrir GS Campo ↗
           </a>
           <Link
-            href="/equipe"
+            href="/documentos?tab=ativos"
             className="rounded-xl border border-navy/15 bg-paper px-4 py-2.5 text-sm font-medium text-navy hover:border-brass/40"
           >
-            Voltar à equipe
+            Voltar ao RH
           </Link>
         </div>
       </Panel>

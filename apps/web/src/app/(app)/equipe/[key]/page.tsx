@@ -55,13 +55,13 @@ export default async function EquipeFichaPage({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <Link
-          href="/equipe"
+          href="/documentos?tab=ativos"
           className="text-sm font-medium text-navy/60 hover:text-navy"
         >
           ← Funcionários
         </Link>
         <Link
-          href={`/equipe?tab=horas&tech=${encodeURIComponent(user.name || user.login)}`}
+          href={`/documentos?tab=horas&tech=${encodeURIComponent(user.name || user.login)}`}
           className="text-sm font-medium text-navy/60 hover:text-navy"
         >
           Horas de campo

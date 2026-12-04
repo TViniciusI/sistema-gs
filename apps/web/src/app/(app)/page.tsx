@@ -136,7 +136,7 @@ export default async function DashboardPage() {
         pendingUsers.length > 0
           ? `${pendingUsers.length} acesso(s) pendente(s)`
           : `${dueStandards.length} padrão(ões) a vencer`,
-      href: pendingUsers.length > 0 ? "/equipe" : "/vencimentos",
+      href: pendingUsers.length > 0 ? "/documentos?tab=pendentes" : "/vencimentos",
       accent: false,
     },
   ];
@@ -309,9 +309,13 @@ export default async function DashboardPage() {
                 icon: Icons.shield,
               },
               { href: "/arquivos", label: "Drive", icon: Icons.clipboard },
-              { href: "/equipe", label: "Funcionários", icon: Icons.users },
               {
-                href: "/equipe?tab=horas",
+                href: "/documentos",
+                label: "RH / Funcionários",
+                icon: Icons.users,
+              },
+              {
+                href: "/documentos?tab=horas",
                 label: "Horas de campo",
                 icon: Icons.clock,
               },
