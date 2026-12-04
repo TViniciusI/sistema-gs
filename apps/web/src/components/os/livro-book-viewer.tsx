@@ -10,10 +10,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import {
+  loadLivroBookCertsAction,
+  type LivroBookCertPayload,
+} from "@/app/(app)/os/[id]/livro/actions";
 import { CertificadoPages } from "@/components/certificados/certificado-pages";
 import { CERT_CSS } from "@/components/certificados/cert-css";
-import type { CertificateMeta } from "@/components/certificados/cert-types";
-import type { CertClient } from "@/lib/certificado/context";
 import {
   calibrationBundleFileName,
   calibrationBundleKindOrder,
@@ -21,7 +23,6 @@ import {
   groupJobsForCertificateBundle,
 } from "@/lib/certificado/bundle";
 import { GS_COMPANY } from "@/lib/certificado/format";
-import type { CalibrationJob } from "@/lib/certificado/job";
 
 const PX_PER_PT = 96 / 72;
 
@@ -58,28 +59,19 @@ const BOOK_CSS = `
 }
 `;
 
-export type LivroBookCert = {
-  job: CalibrationJob;
-  client: CertClient | null;
-  meta: CertificateMeta;
-};
+export type LivroBookCert = LivroBookCertPayload;
 
 export function LivroBookViewer({
   osId,
   osNumber,
   clientName,
-  requesterName,
-  issuedDate,
-  certs,
-  cargos,
+  candidateCount,
 }: {
   osId: string;
   osNumber: string;
   clientName: string;
-  requesterName: string;
-  issuedDate: string;
-  certs: LivroBookCert[];
-  cargos: { name: string; cargo: string }[];
+  /** Quantos slots com calibração (só para o rótulo do botão). */
+  candidateCount: number;
 }) {
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -87,6 +79,12 @@ export function LivroBookViewer({
     () => false,
   );
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [certs, setCerts] = useState<LivroBookCert[]>([]);
+  const [requesterName, setRequesterName] = useState("");
+  const [issuedDate, setIssuedDate] = useState("");
+  const [cargos, setCargos] = useState<{ name: string; cargo: string }[]>([]);
   const [readyIds, setReadyIds] = useState<Record<string, boolean>>({});
   const [scale, setScale] = useState(1);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -117,14 +115,41 @@ export function LivroBookViewer({
   }, [groups]);
 
   const readyCount = orderedIds.filter((id) => readyIds[id]).length;
-  const allReady =
-    orderedIds.length > 0 && readyCount >= orderedIds.length;
+  const allReady = orderedIds.length > 0 && readyCount >= orderedIds.length;
 
   const markReady = useCallback((id: string, ready: boolean) => {
     setReadyIds((prev) =>
       prev[id] === ready ? prev : { ...prev, [id]: ready },
     );
   }, []);
+
+  async function openBook() {
+    setOpen(true);
+    setLoadError(null);
+    setReadyIds({});
+    if (certs.length > 0) return;
+    setLoading(true);
+    try {
+      const result = await loadLivroBookCertsAction(osId);
+      if (!result.ok) {
+        setLoadError(result.error || "Não montou o book.");
+        return;
+      }
+      setCerts(result.certs);
+      setRequesterName(result.requesterName);
+      setIssuedDate(result.issuedDate);
+      setCargos(result.cargos);
+      if (result.certs.length === 0) {
+        setLoadError(
+          "Nenhum certificado com calibração preenchida para montar o book.",
+        );
+      }
+    } catch {
+      setLoadError("Falha ao carregar os certificados do book.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!open || !mounted) return;
@@ -150,7 +175,7 @@ export function LivroBookViewer({
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [open, mounted, allReady]);
+  }, [open, mounted, allReady, loading]);
 
   if (!mounted) {
     return (
@@ -168,29 +193,31 @@ export function LivroBookViewer({
     <>
       <button
         type="button"
-        onClick={() => {
-          setReadyIds({});
-          setOpen(true);
-        }}
-        disabled={certs.length === 0}
+        onClick={() => void openBook()}
+        disabled={candidateCount === 0}
         className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2 disabled:opacity-60"
       >
         Gerar book no sistema
-        {certs.length ? ` (${certs.length})` : ""}
+        {candidateCount ? ` (${candidateCount})` : ""}
       </button>
 
       {open
         ? createPortal(
-            <div className="gc-portal gc-book" data-ready={allReady ? "1" : "0"}>
+            <div
+              className="gc-portal gc-book"
+              data-ready={allReady ? "1" : "0"}
+            >
               <style>{CERT_CSS + BOOK_CSS}</style>
               <div className="gc-bar">
                 <div>
                   <p className="gc-bar-sub">Livro de certificados</p>
                   <p className="gc-bar-title">
                     OS GS {osNumber}
-                    {orderedIds.length
-                      ? ` · ${readyCount}/${orderedIds.length} certificados prontos`
-                      : ""}
+                    {loading
+                      ? " · carregando calibrações…"
+                      : orderedIds.length
+                        ? ` · ${readyCount}/${orderedIds.length} certificados prontos`
+                        : ""}
                   </p>
                 </div>
                 <div className="gc-bar-actions">
@@ -208,158 +235,173 @@ export function LivroBookViewer({
                     type="button"
                     className="gc-btn gc-btn-gold"
                     onClick={() => window.print()}
-                    disabled={!allReady}
+                    disabled={!allReady || loading}
                   >
                     Imprimir / salvar PDF
                   </button>
                 </div>
               </div>
               <div className="gc-scroll" ref={scrollRef}>
-                <div style={{ zoom: scale }} className="gc-pages">
-                  <section className="gc-book-sheet gc-book-cover">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/cert/logo_gold_hd.png" alt="GS Soluções" />
-                    <p className="gc-book-kicker">
-                      BOOK DE CERTIFICADO DE CALIBRAÇÃO
-                    </p>
-                    <div className="gc-book-rule" />
-                    <p className="gc-book-hero">CERTIFICADO</p>
-                    <p className="gc-book-hero">DE</p>
-                    <p className="gc-book-hero">
-                      <em>CALIBRAÇÃO</em>
-                    </p>
-                    {requesterName.trim() ? (
-                      <>
-                        <p className="gc-book-label">SOLICITANTE</p>
-                        <div className="gc-book-box">{requesterName}</div>
-                      </>
-                    ) : null}
-                    <div style={{ flex: 1 }} />
-                    {clientName.trim() ? (
-                      <>
-                        <p className="gc-book-label">CONTRATANTE</p>
-                        <p className="gc-book-value">{clientName}</p>
-                      </>
-                    ) : null}
-                    {osNumber.trim() ? (
-                      <>
-                        <p className="gc-book-label">ORDEM DE SERVIÇO</p>
-                        <p className="gc-book-value">{osNumber}</p>
-                      </>
-                    ) : null}
-                    <p className="gc-book-label">DATA DE EMISSÃO</p>
-                    <p className="gc-book-value">{issuedDate}</p>
-                  </section>
+                {loading ? (
+                  <p className="gc-loading">
+                    Buscando certificados na planilha… Isso pode levar um
+                    minuto em OS grandes.
+                  </p>
+                ) : loadError ? (
+                  <p className="gc-loading">{loadError}</p>
+                ) : (
+                  <div style={{ zoom: scale }} className="gc-pages">
+                    <section className="gc-book-sheet gc-book-cover">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/cert/logo_gold_hd.png" alt="GS Soluções" />
+                      <p className="gc-book-kicker">
+                        BOOK DE CERTIFICADO DE CALIBRAÇÃO
+                      </p>
+                      <div className="gc-book-rule" />
+                      <p className="gc-book-hero">CERTIFICADO</p>
+                      <p className="gc-book-hero">DE</p>
+                      <p className="gc-book-hero">
+                        <em>CALIBRAÇÃO</em>
+                      </p>
+                      {requesterName.trim() ? (
+                        <>
+                          <p className="gc-book-label">SOLICITANTE</p>
+                          <div className="gc-book-box">{requesterName}</div>
+                        </>
+                      ) : null}
+                      <div style={{ flex: 1 }} />
+                      {clientName.trim() ? (
+                        <>
+                          <p className="gc-book-label">CONTRATANTE</p>
+                          <p className="gc-book-value">{clientName}</p>
+                        </>
+                      ) : null}
+                      {osNumber.trim() ? (
+                        <>
+                          <p className="gc-book-label">ORDEM DE SERVIÇO</p>
+                          <p className="gc-book-value">{osNumber}</p>
+                        </>
+                      ) : null}
+                      <p className="gc-book-label">DATA DE EMISSÃO</p>
+                      <p className="gc-book-value">{issuedDate}</p>
+                    </section>
 
-                  {groups.map((group) => {
-                    const kinds = [...group.byKind.keys()].sort(
-                      (a, b) =>
-                        calibrationBundleKindOrder(a) -
-                        calibrationBundleKindOrder(b),
-                    );
-                    return (
-                      <div key={group.location}>
-                        <section className="gc-book-sheet gc-book-sep">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            className="gc-book-sep-logo"
-                            src="/cert/logo_gold_hd.png"
-                            alt=""
-                          />
-                          <div className="gc-book-sep-body">
-                            <p className="gc-book-sep-kicker">
-                              Local da instalação
-                            </p>
-                            <p className="gc-book-sep-title">{group.location}</p>
-                          </div>
-                          {osNumber ? (
-                            <p className="gc-book-sep-os">OS {osNumber}</p>
-                          ) : null}
-                        </section>
-
-                        {kinds.map((kind) => {
-                          const jobs = group.byKind.get(kind) ?? [];
-                          return (
-                            <div key={`${group.location}-${kind}`}>
-                              <section className="gc-book-sheet gc-book-sep">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  className="gc-book-sep-logo"
-                                  src="/cert/logo_gold_hd.png"
-                                  alt=""
-                                />
-                                <div className="gc-book-sep-body">
-                                  <p className="gc-book-sep-kicker">
-                                    Tipo de calibração
-                                  </p>
-                                  <p className="gc-book-sep-title">
-                                    {calibrationBundleKindTitle(kind)}
-                                  </p>
-                                  <p className="gc-book-sep-sub">
-                                    {group.location}
-                                  </p>
-                                </div>
-                                {osNumber ? (
-                                  <p className="gc-book-sep-os">OS {osNumber}</p>
-                                ) : null}
-                              </section>
-
-                              {jobs.map((job) => {
-                                const entry = certById.get(job.id);
-                                if (!entry) return null;
-                                return (
-                                  <CertificadoPages
-                                    key={job.id}
-                                    idPrefix={`${job.id}-`}
-                                    job={entry.job}
-                                    client={entry.client}
-                                    meta={entry.meta}
-                                    cargos={cargos}
-                                    onReady={(ready) =>
-                                      markReady(job.id, ready)
-                                    }
-                                  />
-                                );
-                              })}
+                    {groups.map((group) => {
+                      const kinds = [...group.byKind.keys()].sort(
+                        (a, b) =>
+                          calibrationBundleKindOrder(a) -
+                          calibrationBundleKindOrder(b),
+                      );
+                      return (
+                        <div key={group.location}>
+                          <section className="gc-book-sheet gc-book-sep">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              className="gc-book-sep-logo"
+                              src="/cert/logo_gold_hd.png"
+                              alt=""
+                            />
+                            <div className="gc-book-sep-body">
+                              <p className="gc-book-sep-kicker">
+                                Local da instalação
+                              </p>
+                              <p className="gc-book-sep-title">
+                                {group.location}
+                              </p>
                             </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
+                            {osNumber ? (
+                              <p className="gc-book-sep-os">OS {osNumber}</p>
+                            ) : null}
+                          </section>
 
-                  <section className="gc-book-sheet gc-book-cover gc-book-final">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/cert/logo_gold_hd.png" alt="GS Soluções" />
-                    <div style={{ flex: 1 }} />
-                    <p className="gc-book-label">INFORMAÇÕES</p>
-                    <div className="gc-book-rule" />
-                    <p>
-                      <b>Empresa:</b> GS Soluções Técnicas
-                    </p>
-                    <p>
-                      <b>CNPJ:</b> {GS_COMPANY.cnpj}
-                    </p>
-                    <p>
-                      <b>E-mail:</b> {GS_COMPANY.email}
-                    </p>
-                    <p>
-                      <b>Telefone:</b> {GS_COMPANY.phone}
-                    </p>
-                    <p>
-                      <b>Site:</b> {GS_COMPANY.site.replace(/\/$/, "")}
-                    </p>
-                    <p className="gc-book-note">
-                      Este certificado apresenta os resultados da calibração
-                      realizada nas condições especificadas neste documento. Os
-                      resultados são válidos exclusivamente para o instrumento
-                      identificado neste certificado e nas condições em que o
-                      serviço foi executado.
-                    </p>
-                    <div style={{ flex: 1 }} />
-                    <p className="gc-book-value">Emitido em {issuedDate}</p>
-                  </section>
-                </div>
+                          {kinds.map((kind) => {
+                            const jobs = group.byKind.get(kind) ?? [];
+                            return (
+                              <div key={`${group.location}-${kind}`}>
+                                <section className="gc-book-sheet gc-book-sep">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    className="gc-book-sep-logo"
+                                    src="/cert/logo_gold_hd.png"
+                                    alt=""
+                                  />
+                                  <div className="gc-book-sep-body">
+                                    <p className="gc-book-sep-kicker">
+                                      Tipo de calibração
+                                    </p>
+                                    <p className="gc-book-sep-title">
+                                      {calibrationBundleKindTitle(kind)}
+                                    </p>
+                                    <p className="gc-book-sep-sub">
+                                      {group.location}
+                                    </p>
+                                  </div>
+                                  {osNumber ? (
+                                    <p className="gc-book-sep-os">
+                                      OS {osNumber}
+                                    </p>
+                                  ) : null}
+                                </section>
+
+                                {jobs.map((job) => {
+                                  const entry = certById.get(job.id);
+                                  if (!entry) return null;
+                                  return (
+                                    <CertificadoPages
+                                      key={job.id}
+                                      idPrefix={`${job.id}-`}
+                                      job={entry.job}
+                                      client={entry.client}
+                                      meta={entry.meta}
+                                      cargos={cargos}
+                                      onReady={(ready) =>
+                                        markReady(job.id, ready)
+                                      }
+                                    />
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+
+                    <section className="gc-book-sheet gc-book-cover gc-book-final">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/cert/logo_gold_hd.png" alt="GS Soluções" />
+                      <div style={{ flex: 1 }} />
+                      <p className="gc-book-label">INFORMAÇÕES</p>
+                      <div className="gc-book-rule" />
+                      <p>
+                        <b>Empresa:</b> GS Soluções Técnicas
+                      </p>
+                      <p>
+                        <b>CNPJ:</b> {GS_COMPANY.cnpj}
+                      </p>
+                      <p>
+                        <b>E-mail:</b> {GS_COMPANY.email}
+                      </p>
+                      <p>
+                        <b>Telefone:</b> {GS_COMPANY.phone}
+                      </p>
+                      <p>
+                        <b>Site:</b> {GS_COMPANY.site.replace(/\/$/, "")}
+                      </p>
+                      <p className="gc-book-note">
+                        Este certificado apresenta os resultados da calibração
+                        realizada nas condições especificadas neste documento.
+                        Os resultados são válidos exclusivamente para o
+                        instrumento identificado neste certificado e nas
+                        condições em que o serviço foi executado.
+                      </p>
+                      <div style={{ flex: 1 }} />
+                      <p className="gc-book-value">
+                        Emitido em {issuedDate}
+                      </p>
+                    </section>
+                  </div>
+                )}
               </div>
             </div>,
             document.body,

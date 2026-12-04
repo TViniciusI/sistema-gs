@@ -12,7 +12,6 @@ import {
   listCampoCalibrations,
   listCampoClients,
   listCampoOrders,
-  listCampoStandards,
   listCampoUsers,
 } from "@/lib/campo-data";
 import {
@@ -63,35 +62,23 @@ function Panel({
 }
 
 export default async function DashboardPage() {
-  const [
-    profile,
-    orders,
-    clients,
-    users,
-    calibrations,
-    standards,
-    greetFull,
-  ] = await Promise.all([
-    getProfile(),
-    listCampoOrders(),
-    listCampoClients(),
-    listCampoUsers(),
-    listCampoCalibrations(),
-    listCampoStandards(),
-    getGreetWithFullName(),
-  ]);
+  // Sem listCampoStandards no primeiro paint — padrão/vencimentos é pesado e
+  // não é essencial na home (fica em /vencimentos).
+  const [profile, orders, clients, users, calibrations, greetFull] =
+    await Promise.all([
+      getProfile(),
+      listCampoOrders(),
+      listCampoClients(),
+      listCampoUsers(),
+      listCampoCalibrations(),
+      getGreetWithFullName(),
+    ]);
 
   const open = orders.filter((os) => {
     const s = os.status.toLowerCase().replace(/\s+/g, "");
     return s !== "encerrada";
   });
   const pendingUsers = users.filter((u) => u.status === "pendente");
-  const dueStandards = standards.filter((s) => {
-    if (!s.validity) return false;
-    const t = Date.parse(s.validity);
-    if (!Number.isFinite(t)) return false;
-    return t - Date.now() < 1000 * 60 * 60 * 24 * 60;
-  });
 
   const fullName = profile?.full_name || "GS";
   const firstName = greetFull ? fullName : fullName.split(/\s+/)[0];
@@ -131,11 +118,11 @@ export default async function DashboardPage() {
     },
     {
       label: "Atenções",
-      value: pendingUsers.length + dueStandards.length,
+      value: pendingUsers.length,
       hint:
         pendingUsers.length > 0
           ? `${pendingUsers.length} acesso(s) pendente(s)`
-          : `${dueStandards.length} padrão(ões) a vencer`,
+          : "Padrões em /vencimentos",
       href: pendingUsers.length > 0 ? "/equipe" : "/vencimentos",
       accent: false,
     },

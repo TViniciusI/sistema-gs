@@ -2,16 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OsDocActions } from "@/components/os/os-doc-actions";
 import { PageHeader, StatusPill } from "@/components/ui";
-import { OsDrivePanel } from "@/components/os/os-drive-panel";
+import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import {
   campoAppUrl,
   certificatesForOs,
-  getCampoDriveStatus,
   getCampoOrder,
   groupCertificatesByKind,
   kindLabel,
   listCampoCalibrations,
-  listCampoOsDriveFiles,
   parseOsCalibrationSlots,
   parseOsRdos,
   resolveCampoOsNumber,
@@ -29,18 +27,12 @@ export default async function OsDocumentosPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, calibrations, drive, drivePrefetch] = await Promise.all([
+  void resolveCampoOsNumber(id);
+  const [os, calibrations] = await Promise.all([
     getCampoOrder(id),
     listCampoCalibrations(),
-    getCampoDriveStatus(),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
   ]);
   if (!os) notFound();
-  const driveListing =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
 
   const slots = parseOsCalibrationSlots(os);
   const rdos = parseOsRdos(os);
@@ -93,7 +85,7 @@ export default async function OsDocumentosPage({
         </p>
       </section>
 
-      <OsDrivePanel listing={driveListing} />
+      <LazyOsDrivePanel osNumber={os.number} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <section className="rounded-3xl border border-navy/10 bg-white p-5 md:p-6">
@@ -106,7 +98,6 @@ export default async function OsDocumentosPage({
               osId={os.id}
               hasSlots={slots.length > 0}
               hasRdos={rdos.length > 0}
-              driveUrl={driveListing.folderUrl || drive.folderUrl}
               campoUrl={campoAppUrl()}
               showHubLink={false}
             />
