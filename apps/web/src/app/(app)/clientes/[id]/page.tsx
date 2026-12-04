@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { formatCnpj } from "@gs/shared";
 import { PageHeader } from "@/components/ui";
 import { ChangeMeta } from "@/components/ui/change-meta";
-import { getCampoClient, listCampoFluids } from "@/lib/campo-data";
+import { getCampoClient, listCampoClients, listCampoFluids } from "@/lib/campo-data";
+import { buildClientNameSuggestions } from "@/lib/campo-data/client-name-suggestions";
 import { toFluidOptions } from "@/lib/campo-data/fluid-options";
 import { FluidsProvider } from "@/components/clientes/fluids-context";
 import {
@@ -51,12 +52,14 @@ export default async function ClienteDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [client, fluids] = await Promise.all([
+  const [client, fluids, allClients] = await Promise.all([
     getCampoClient(id),
     listCampoFluids().catch(() => []),
+    listCampoClients().catch(() => []),
   ]);
   if (!client) notFound();
   const fluidOptions = toFluidOptions(fluids);
+  const nameSuggestions = buildClientNameSuggestions(allClients);
 
   const groups = groupCampoClientSystems(client.systems);
   const equipment = Array.isArray(client.equipment) ? client.equipment : [];
@@ -155,6 +158,12 @@ export default async function ClienteDetailPage({
           </p>
           <ClientEditForm
             clientId={client.id}
+            suggestions={{
+              requesters: nameSuggestions.requesters,
+              baseNames: nameSuggestions.baseNames,
+              cargos: nameSuggestions.cargos,
+              services: nameSuggestions.services,
+            }}
             defaults={{
               name: client.name,
               requester: client.requester,
