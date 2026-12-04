@@ -549,6 +549,7 @@ Future<Uint8List> buildCalibrationCertificateBundle({
   @Deprecated('Use requesterName') String coverPlace = '',
   DateTime? issuedAt,
   bool withSignature = false,
+  void Function(String message)? onProgress,
 }) async {
   if (jobs.isEmpty) {
     throw StateError('Nenhum certificado para montar o livro.');
@@ -590,6 +591,7 @@ Future<Uint8List> buildCalibrationCertificateBundle({
           .map((j) => j.osNumber.trim())
           .firstWhere((v) => v.isNotEmpty, orElse: () => '');
 
+  onProgress?.call('Montando capa do livro…');
   final parts = <Uint8List>[
     await _buildBundleCoverPdf(
       requesterName: requester,
@@ -598,10 +600,12 @@ Future<Uint8List> buildCalibrationCertificateBundle({
       issuedDate: issued,
     ),
   ];
+  await yieldForPdfUi();
 
   final groups = groupJobsForCertificateBundle(jobs);
   for (final group in groups) {
     // Uma página de local só quando muda o local de instalação do cadastro.
+    onProgress?.call('Local: ${group.location}');
     parts.add(
       await _buildLetterheadSeparatorPdf(
         kicker: 'Local da instalação',
@@ -609,6 +613,7 @@ Future<Uint8List> buildCalibrationCertificateBundle({
         osNumber: os,
       ),
     );
+    await yieldForPdfUi();
 
     final kinds = group.byKind.keys.toList()
       ..sort(
@@ -628,7 +633,14 @@ Future<Uint8List> buildCalibrationCertificateBundle({
           osNumber: os,
         ),
       );
+      await yieldForPdfUi();
+      var index = 0;
       for (final job in kindJobs) {
+        index++;
+        final label = job.number.trim().isEmpty ? job.id : job.number.trim();
+        onProgress?.call(
+          'Certificado $index/${kindJobs.length} · $label',
+        );
         parts.add(
           await buildCalibrationCertificate(
             job,
@@ -636,10 +648,14 @@ Future<Uint8List> buildCalibrationCertificateBundle({
             signedAt: issuedAt,
           ),
         );
+        await yieldForPdfUi();
       }
     }
   }
 
+  onProgress?.call('Página final do livro…');
   parts.add(await _buildBundleFinalPdf(issuedDate: issued));
+  await yieldForPdfUi();
+  onProgress?.call('Juntando ${parts.length} partes do PDF…');
   return mergeCalibrationPdfs(parts);
 }

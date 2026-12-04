@@ -439,6 +439,19 @@ String driveSavedSuffix(bool saved) => saved
     ? ' Cópia salva no Google Drive.'
     : ' Não salvou no Google Drive (fica só neste aparelho).';
 
+void _driveProgress(BuildContext context, String message) {
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      backgroundColor: GsTheme.navy,
+      duration: const Duration(minutes: 2),
+      content: Text(message),
+    ),
+  );
+}
+
 Future<bool> archiveCalibrationJobsToDrive(
   BuildContext context,
   List<CalibrationJob> jobs, {
@@ -458,19 +471,6 @@ Future<bool> archiveCalibrationJobsToDrive(
     if (signed == null) return false;
     if (!context.mounted) return false;
 
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: GsTheme.navy,
-          content: Text(
-            signed
-                ? 'Gerando PDFs assinados e enviando ${jobs.length} certificado(s)…'
-                : 'Gerando PDFs sem assinatura e enviando ${jobs.length} certificado(s)…',
-          ),
-        ),
-      );
-    }
-
     final byOs = <String, List<CalibrationJob>>{};
     for (final job in jobs) {
       byOs.putIfAbsent(calibrationJobOsFolderKey(job), () => []).add(job);
@@ -478,6 +478,8 @@ Future<bool> archiveCalibrationJobsToDrive(
 
     var totalSaved = 0;
     var totalErrors = 0;
+    final buildErrors = <String>[];
+    var builtCount = 0;
 
     for (final entry in byOs.entries) {
       final osNumber = entry.key;
@@ -486,30 +488,59 @@ Future<bool> archiveCalibrationJobsToDrive(
       final builtJobs = <CalibrationJob>[];
 
       for (final job in osJobs) {
+        builtCount++;
+        final label = job.number.trim().isEmpty ? job.id : job.number.trim();
+        if (!context.mounted) return false;
+        _driveProgress(
+          context,
+          signed
+              ? 'Gerando PDF assinado $builtCount/${jobs.length} · $label…'
+              : 'Gerando PDF $builtCount/${jobs.length} · $label…',
+        );
         try {
           final pdfBytes = await buildCalibrationCertificate(
             job,
             withSignature: signed,
           );
+          await yieldForPdfUi();
           final fileName = calibrationPdfFileName(job, withSignature: signed);
-          final folderName = 'Certificados de Calibração/${calibrationKindFolder(job.kind)}';
+          final folderName =
+              'Certificados de Calibração/${calibrationKindFolder(job.kind)}';
           files.add(_filePayload(fileName, folderName, pdfBytes));
           files.add(
             _filePayload(
               '${job.number.trim().isEmpty ? job.id : job.number}_backup.json',
               'Certificados de Calibração/Backup',
-              utf8.encode(const JsonEncoder.withIndent('  ').convert(job.toJson())),
+              utf8.encode(
+                const JsonEncoder.withIndent('  ').convert(job.toJson()),
+              ),
             ),
           );
           builtJobs.add(job);
         } catch (e) {
           totalErrors++;
+          buildErrors.add('$label: $e');
         }
       }
 
       if (files.isNotEmpty) {
+        if (!context.mounted) return false;
+        _driveProgress(
+          context,
+          'Enviando ${builtJobs.length} certificado(s) da OS $osNumber ao Google Drive…',
+        );
         AccountResult? last;
-        for (final batch in _batches(files)) {
+        final batches = _batches(files);
+        var batchIndex = 0;
+        for (final batch in batches) {
+          batchIndex++;
+          if (batches.length > 1) {
+            if (!context.mounted) return false;
+            _driveProgress(
+              context,
+              'Enviando lote $batchIndex/${batches.length} da OS $osNumber…',
+            );
+          }
           last = await AccountApi.instance.saveOsToDrive(
             osId: osJobs.first.osId.isNotEmpty ? osJobs.first.osId : osNumber,
             osNumber: osNumber,
@@ -525,24 +556,37 @@ Future<bool> archiveCalibrationJobsToDrive(
           await _markCalibrationJobsDone(builtJobs);
         } else {
           totalErrors += builtJobs.length;
+          final err = last?.error?.trim();
+          if (err != null && err.isNotEmpty) {
+            buildErrors.add('OS $osNumber: $err');
+          }
         }
       }
     }
 
     if (context.mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
       if (totalErrors > 0 && totalSaved == 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+        final detail = buildErrors.isEmpty
+            ? 'Erro ao salvar certificados no Google Drive.'
+            : 'Erro ao salvar no Google Drive. ${buildErrors.first}';
+        messenger.showSnackBar(
+          SnackBar(
             backgroundColor: Colors.red,
-            content: Text('Erro ao salvar certificados no Google Drive.'),
+            duration: const Duration(seconds: 8),
+            content: Text(detail),
           ),
         );
         return false;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      final extra = totalErrors > 0 ? ' ($totalErrors falharam)' : '';
+      messenger.showSnackBar(
         SnackBar(
           backgroundColor: GsTheme.navy,
-          content: Text('$totalSaved certificado(s) salvo(s) nas pastas da OS no Google Drive!'),
+          content: Text(
+            '$totalSaved certificado(s) salvo(s) nas pastas da OS no Google Drive!$extra',
+          ),
         ),
       );
     }
