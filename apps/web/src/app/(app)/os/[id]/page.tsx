@@ -8,10 +8,9 @@ import { ChangeMeta } from "@/components/ui/change-meta";
 import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import {
   campoAppUrl,
-  certificatesForOs,
+  certificatesForOsLight,
   getCampoOrder,
   groupCertificatesByKind,
-  listCampoCalibrations,
   parseOsRdos,
   resolveCampoOsNumber,
 } from "@/lib/campo-data";
@@ -33,17 +32,14 @@ export default async function OsDetailPage({
 }) {
   const { id } = await params;
   void resolveCampoOsNumber(id);
-  // Drive fica em segundo plano — listosdrive recursivo travava o primeiro paint.
-  const [os, calibrations] = await Promise.all([
-    getCampoOrder(id),
-    listCampoCalibrations(),
-  ]);
+  // Sem listcalib no hub — slots da OS bastam para o resumo; Drive é lazy.
+  const os = await getCampoOrder(id);
   if (!os) notFound();
 
   const rdo = (
     os.raw.rdo && typeof os.raw.rdo === "object" ? os.raw.rdo : {}
   ) as Record<string, unknown>;
-  const certRows = certificatesForOs(os, calibrations);
+  const certRows = certificatesForOsLight(os);
   const rdos = parseOsRdos(os);
   const groups = groupCertificatesByKind(certRows);
   const slotsCount = certRows.length;

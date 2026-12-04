@@ -5,11 +5,10 @@ import { PageHeader, StatusPill } from "@/components/ui";
 import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import {
   campoAppUrl,
-  certificatesForOs,
+  certificatesForOsLight,
   getCampoOrder,
   groupCertificatesByKind,
   kindLabel,
-  listCampoCalibrations,
   parseOsCalibrationSlots,
   parseOsRdos,
   resolveCampoOsNumber,
@@ -28,15 +27,12 @@ export default async function OsDocumentosPage({
 }) {
   const { id } = await params;
   void resolveCampoOsNumber(id);
-  const [os, calibrations] = await Promise.all([
-    getCampoOrder(id),
-    listCampoCalibrations(),
-  ]);
+  const os = await getCampoOrder(id);
   if (!os) notFound();
 
   const slots = parseOsCalibrationSlots(os);
   const rdos = parseOsRdos(os);
-  const certRows = certificatesForOs(os, calibrations);
+  const certRows = certificatesForOsLight(os);
   const groups = groupCertificatesByKind(certRows);
   const withCalibration = certRows.filter((r) => r.hasCalibration).length;
   const emptySlots = slots.filter(

@@ -17,7 +17,7 @@ export const CAMPO_TAGS = {
 export type CampoCacheTag = (typeof CAMPO_TAGS)[keyof typeof CAMPO_TAGS];
 
 /** TTL: navegar entre telas reaproveita; save invalida na hora. */
-export const CAMPO_LIST_REVALIDATE_SECONDS = 90;
+export const CAMPO_LIST_REVALIDATE_SECONDS = 180;
 
 export function bumpCampoCache(...tags: CampoCacheTag[]) {
   for (const tag of tags) {

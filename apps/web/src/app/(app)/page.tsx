@@ -9,7 +9,6 @@ import { Icons } from "@/components/icons";
 import { StatusPill } from "@/components/ui";
 import { getProfile } from "@/lib/auth";
 import {
-  listCampoCalibrations,
   listCampoClients,
   listCampoOrders,
   listCampoUsers,
@@ -62,17 +61,14 @@ function Panel({
 }
 
 export default async function DashboardPage() {
-  // Sem listCampoStandards no primeiro paint — padrão/vencimentos é pesado e
-  // não é essencial na home (fica em /vencimentos).
-  const [profile, orders, clients, users, calibrations, greetFull] =
-    await Promise.all([
-      getProfile(),
-      listCampoOrders(),
-      listCampoClients(),
-      listCampoUsers(),
-      listCampoCalibrations(),
-      getGreetWithFullName(),
-    ]);
+  // Home sem listcalib/liststandards — só OS, clientes e equipe (cacheados).
+  const [profile, orders, clients, users, greetFull] = await Promise.all([
+    getProfile(),
+    listCampoOrders(),
+    listCampoClients(),
+    listCampoUsers(),
+    getGreetWithFullName(),
+  ]);
 
   const open = orders.filter((os) => {
     const s = os.status.toLowerCase().replace(/\s+/g, "");
@@ -111,8 +107,8 @@ export default async function DashboardPage() {
     },
     {
       label: "Calibrações",
-      value: calibrations.length,
-      hint: "registros no Campo",
+      value: "→",
+      hint: "abrir lista no Campo",
       href: "/calibracao",
       accent: false,
     },

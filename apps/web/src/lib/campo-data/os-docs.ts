@@ -344,6 +344,18 @@ export function certificatesForOs(
   });
 }
 
+/**
+ * Sumário rápido da OS sem `listcalib` (só slots).
+ * `hasCalibration` = slot já aponta jobId — bom para hub/documentos/livro.
+ */
+export function certificatesForOsLight(os: CampoOrder): OsCertificateRow[] {
+  return parseOsCalibrationSlots(os).map((slot) => ({
+    slot,
+    job: null,
+    hasCalibration: Boolean(slot.jobId.trim()),
+  }));
+}
+
 export function calibrationsForOs(
   os: CampoOrder,
   all: CampoCalibration[],

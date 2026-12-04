@@ -4,11 +4,10 @@ import { LivroBookViewer } from "@/components/os/livro-book-viewer";
 import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import {
   campoAppUrl,
-  certificatesForOs,
+  certificatesForOsLight,
   getCampoOrder,
   groupCertificatesByKind,
   kindLabel,
-  listCampoCalibrations,
   publicCertUrl,
   resolveCampoOsNumber,
 } from "@/lib/campo-data";
@@ -21,16 +20,12 @@ export default async function OsLivroPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // Só o essencial no SSR: OS + lista leve de calibrações. Drive e PDFs
-  // completos do book carregam sob demanda (senão a página demora minutos).
-  const [os, calibrations] = await Promise.all([
-    getCampoOrder(id),
-    listCampoCalibrations(),
-  ]);
+  // Sumário só com slots da OS. Drive + getcalib do book ficam sob demanda.
+  const os = await getCampoOrder(id);
   if (!os) notFound();
   void resolveCampoOsNumber(id);
 
-  const rows = certificatesForOs(os, calibrations);
+  const rows = certificatesForOsLight(os);
   const groups = groupCertificatesByKind(rows);
   const withJob = rows.filter((r) => r.hasCalibration).length;
 
@@ -174,19 +169,18 @@ export default async function OsLivroPage({
               </h2>
               <ul className="mt-4 space-y-2">
                 {rows
-                  .filter((r) => r.hasCalibration && r.job)
+                  .filter((r) => r.hasCalibration)
                   .map((row) => (
                     <li
-                      key={row.job!.id}
+                      key={row.slot.id}
                       className="rounded-xl border border-navy/10 px-4 py-3 text-sm"
                     >
                       <span className="font-semibold text-navy">
-                        {row.job!.number || row.slot.certificateNumber}
+                        {row.slot.certificateNumber || row.slot.jobId}
                       </span>
                       <span className="text-navy/55">
                         {" "}
-                        · {kindLabel(row.job!.kind || row.slot.kind)} ·{" "}
-                        {row.job!.status}
+                        · {kindLabel(row.slot.kind)}
                       </span>
                     </li>
                   ))}
