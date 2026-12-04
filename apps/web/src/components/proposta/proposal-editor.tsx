@@ -14,9 +14,11 @@ import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
 import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
+  SIGNATURE_MODE_LABELS,
   formatBrl,
   hasPrices,
   itemTotal,
+  normalizeSignatureMode,
   proposalSubtotal,
   proposalTotal,
   serviceText,
@@ -24,6 +26,7 @@ import {
   type ProposalCounts,
   type ProposalDraft,
   type ProposalItem,
+  type ProposalSignatureMode,
   type ProposalSystemRow,
   type ServiceMode,
 } from "@/lib/proposta/model";
@@ -155,7 +158,10 @@ function loadSaved(clientId: string): ProposalDraft | null {
     if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
       return null;
     }
-    return parsed as ProposalDraft;
+    return {
+      ...(parsed as ProposalDraft),
+      signatureMode: normalizeSignatureMode(parsed.signatureMode),
+    };
   } catch {
     return null;
   }
@@ -805,7 +811,10 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
             </SmallButton>
           </Card>
 
-          <Card title="Assinatura">
+          <Card
+            title="Assinatura"
+            hint="Escolha se o PDF sai só com nome, com carimbo eletrônico ou com espaço para ICP-Brasil."
+          >
             <Grid>
               <Field label="Nome">
                 <TextInput
@@ -820,6 +829,25 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
                 />
               </Field>
             </Grid>
+            <Field label="Assinatura no documento">
+              <select
+                className={inputClass}
+                value={draft.signatureMode}
+                onChange={(e) =>
+                  patch({
+                    signatureMode: e.target.value as ProposalSignatureMode,
+                  })
+                }
+              >
+                {(
+                  Object.keys(SIGNATURE_MODE_LABELS) as ProposalSignatureMode[]
+                ).map((mode) => (
+                  <option key={mode} value={mode}>
+                    {SIGNATURE_MODE_LABELS[mode]}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </Card>
         </div>
       </div>
