@@ -1,42 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
 import { OsMailForm } from "@/components/os/os-mail-form";
 import { PrintToolbar } from "@/components/os/print-toolbar";
-import { RdoServiceReport } from "@/components/os/rdo-service-report";
 import type { CampoOsDriveFile } from "@/lib/campo-data/os-drive-ui";
 import { findDriveRdoForDate } from "@/lib/campo-data/os-drive-ui";
 
 type RdoRow = {
   id: string;
   date: string;
-  clockIn: string;
-  lunchStart: string;
-  lunchEnd: string;
-  clockOut: string;
-  description: string;
-  notes: string;
-  responsibleName: string;
-  signedAt: string;
-  clientSignedName: string;
-  clientSignedAt: string;
-  signed: boolean;
-};
-
-type RdoMeta = {
-  client: string;
-  cnpj: string;
-  site: string;
-  service: string;
-  systemType: string;
-  technicianCargo: string;
-  baseName: string;
-  baseCargo: string;
-  baseEmail: string;
-  basePhone: string;
-  technicianFuncoes: Record<string, string>;
-  technicianCargos: Record<string, string>;
 };
 
 function formatRdoDate(raw: string) {
@@ -49,40 +23,34 @@ function formatRdoDate(raw: string) {
   });
 }
 
-export function RdoPrintBoard({
+export function RdoSelectControls({
   osId,
   osNumber,
   clientName,
-  technicianName,
-  meta,
   rdos,
-  initialSelectedIds,
+  selectedIds,
   driveFiles,
   folderUrl,
   defaultMailTo,
   fillHref,
+  selectedPdfUrl,
 }: {
   osId: string;
   osNumber: string;
   clientName: string;
-  technicianName: string;
-  meta: RdoMeta;
   rdos: RdoRow[];
-  initialSelectedIds: string[];
+  selectedIds: string[];
   driveFiles: CampoOsDriveFile[];
   folderUrl?: string;
   defaultMailTo?: string;
   fillHref: string;
+  selectedPdfUrl?: string | null;
 }) {
-  const [selected, setSelected] = useState<Set<string>>(() => {
-    const seed =
-      initialSelectedIds.length > 0
-        ? initialSelectedIds
-        : rdos[0]
-          ? [rdos[0].id]
-          : [];
-    return new Set(seed.filter((id) => rdos.some((r) => r.id === id)));
-  });
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(selectedIds),
+  );
   const [showMail, setShowMail] = useState(false);
 
   const selectedList = useMemo(
@@ -90,13 +58,23 @@ export function RdoPrintBoard({
     [rdos, selected],
   );
 
-  function toggle(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  function applySelection(next: Set<string>) {
+    setSelected(next);
+    const ids = rdos.filter((r) => next.has(r.id)).map((r) => r.id);
+    const href =
+      ids.length === 0
+        ? `/os/${osId}/rdo`
+        : `/os/${osId}/rdo?rdos=${encodeURIComponent(ids.join(","))}`;
+    startTransition(() => {
+      router.replace(href, { scroll: false });
     });
+  }
+
+  function toggle(id: string) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    applySelection(next);
   }
 
   const mailBody = useMemo(() => {
@@ -118,7 +96,9 @@ export function RdoPrintBoard({
       lines.push("");
     }
     lines.push("GS Soluções Técnicas");
-    return lines.filter((line, i, arr) => !(line === "" && arr[i - 1] === "")).join("\n");
+    return lines
+      .filter((line, i, arr) => !(line === "" && arr[i - 1] === ""))
+      .join("\n");
   }, [selectedList, osNumber, clientName, folderUrl, driveFiles, osId]);
 
   if (rdos.length === 0) {
@@ -150,9 +130,10 @@ export function RdoPrintBoard({
               <button
                 key={rdo.id}
                 type="button"
+                disabled={pending}
                 onClick={() => toggle(rdo.id)}
                 className={[
-                  "rounded-xl px-3 py-2 text-sm font-medium transition",
+                  "rounded-xl px-3 py-2 text-sm font-medium transition disabled:opacity-60",
                   on
                     ? "bg-navy text-paper"
                     : "border border-navy/15 bg-white text-navy hover:border-brass/40",
@@ -206,58 +187,18 @@ export function RdoPrintBoard({
             : `RDOs selecionados (${selectedList.length}) · OS ${osNumber}`
         }
         extra={
-          selectedList.length === 1
-            ? (() => {
-                const pdf = findDriveRdoForDate(
-                  driveFiles,
-                  selectedList[0].date,
-                );
-                return pdf ? (
-                  <a
-                    href={pdf.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-xl border border-navy/15 bg-paper px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
-                  >
-                    PDF oficial do dia ↗
-                  </a>
-                ) : null;
-              })()
-            : null
+          selectedPdfUrl ? (
+            <a
+              href={selectedPdfUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-navy/15 bg-paper px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
+            >
+              PDF oficial do dia ↗
+            </a>
+          ) : null
         }
       />
-
-      {selectedList.length === 0 ? (
-        <p className="no-print rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
-          Marque ao menos um RDO para visualizar e imprimir.
-        </p>
-      ) : (
-        <div className="space-y-8 print:space-y-0">
-          <div className="print:hidden space-y-8">
-            {selectedList.map((entry) => (
-              <RdoServiceReport
-                key={`screen-${entry.id}`}
-                osNumber={osNumber}
-                technicianName={technicianName}
-                meta={meta}
-                entry={entry}
-              />
-            ))}
-          </div>
-          <div className="hidden print:block">
-            {selectedList.map((entry) => (
-              <div key={`print-${entry.id}`} className="rdo-print-page">
-                <RdoServiceReport
-                  osNumber={osNumber}
-                  technicianName={technicianName}
-                  meta={meta}
-                  entry={entry}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

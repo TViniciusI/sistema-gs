@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OsDrivePanel } from "@/components/os/os-drive-panel";
-import { RdoPrintBoard } from "@/components/os/rdo-print-board";
+import { RdoSelectControls } from "@/components/os/rdo-print-board";
+import { RdoServiceReport } from "@/components/os/rdo-service-report";
 import { PageHeader } from "@/components/ui";
 import {
+  findDriveRdoForDate,
   getCampoOrder,
   listCampoOsDriveFiles,
   parseOsRdoMeta,
@@ -44,12 +46,18 @@ export default async function OsRdoPage({
     .split(",")
     .map((v) => v.trim())
     .filter(Boolean);
-  const initialSelectedIds =
+  const selectedIds =
     fromList.length > 0
-      ? fromList
-      : rdoFilter
+      ? fromList.filter((idValue) => rdos.some((r) => r.id === idValue))
+      : rdoFilter && rdos.some((r) => r.id === rdoFilter)
         ? [rdoFilter]
         : rdos.map((r) => r.id);
+
+  const selectedList = rdos.filter((r) => selectedIds.includes(r.id));
+  const selectedPdf =
+    selectedList.length === 1
+      ? findDriveRdoForDate(drive.files, selectedList[0].date)
+      : null;
 
   const rdoMeta =
     os.raw.rdo && typeof os.raw.rdo === "object"
@@ -88,19 +96,50 @@ export default async function OsRdoPage({
         <OsDrivePanel listing={drive} focus="rdo" />
       </div>
 
-      <RdoPrintBoard
+      <RdoSelectControls
         osId={os.id}
         osNumber={os.number}
         clientName={os.clientName || text(rdoMeta.client)}
-        technicianName={os.technicianName}
-        meta={meta}
-        rdos={rdos}
-        initialSelectedIds={initialSelectedIds}
+        rdos={rdos.map((r) => ({ id: r.id, date: r.date }))}
+        selectedIds={selectedIds}
         driveFiles={drive.files}
         folderUrl={drive.folderUrl}
         defaultMailTo={defaultMailTo}
         fillHref={`/campo/os/${os.id}/rdo`}
+        selectedPdfUrl={selectedPdf?.url}
       />
+
+      {selectedList.length === 0 ? (
+        <p className="no-print rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
+          Marque ao menos um RDO para visualizar e imprimir.
+        </p>
+      ) : (
+        <div className="space-y-8 print:space-y-0">
+          <div className="print:hidden space-y-8">
+            {selectedList.map((entry) => (
+              <RdoServiceReport
+                key={`screen-${entry.id}`}
+                osNumber={os.number}
+                technicianName={os.technicianName}
+                meta={meta}
+                entry={entry}
+              />
+            ))}
+          </div>
+          <div className="hidden print:block">
+            {selectedList.map((entry) => (
+              <div key={`print-${entry.id}`} className="rdo-print-page">
+                <RdoServiceReport
+                  osNumber={os.number}
+                  technicianName={os.technicianName}
+                  meta={meta}
+                  entry={entry}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
