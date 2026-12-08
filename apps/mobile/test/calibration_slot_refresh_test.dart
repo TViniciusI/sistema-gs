@@ -1365,4 +1365,142 @@ void main() {
     expect(refreshed[0].product, 'Gasolina');
     expect(refreshed[1].serialNumber, isNot('002-01-604'));
   });
+
+  test(
+    'fantasma FIQ sem TAG/N/S não conta como cadastro e religa à plataforma livre',
+    () {
+      // Cadastro: FIQ 4 com medidores reais + pads vazios; FIQ 1 com 2 medidores.
+      final client = SavedClient(
+        id: 'c-fiq',
+        name: 'VIBRA',
+        cnpj: '1',
+        equipment: const [
+          ClientEquipment(
+            id: 'pad-4a',
+            systemType: 'Carregamento',
+            equipmentType: 'Medidor',
+            instrumentRole: 'meter',
+            quantity: 1,
+            installLocation: 'Plataforma 4',
+            tag: '',
+            serialNumber: '',
+            presetTag: 'FIQ 4A',
+            presetSerial: 'M2302775',
+          ),
+          ClientEquipment(
+            id: 'pad-4b',
+            systemType: 'Carregamento',
+            equipmentType: 'Medidor',
+            instrumentRole: 'meter',
+            quantity: 1,
+            installLocation: 'Plataforma 4',
+            tag: '',
+            serialNumber: '',
+            presetTag: 'FIQ 4A',
+            presetSerial: 'M2302775',
+          ),
+          ClientEquipment(
+            id: 'm-4-1',
+            systemType: 'Carregamento',
+            equipmentType: 'Medidor',
+            instrumentRole: 'meter',
+            quantity: 1,
+            installLocation: 'Plataforma 4',
+            tag: 'FT-1.1',
+            serialNumber: '21381249',
+            product: 'Gasolina',
+            presetTag: 'FIQ 4A/4B',
+            presetSerial: 'M2302775 / M2302779',
+          ),
+          ClientEquipment(
+            id: 'm-1-1',
+            systemType: 'Carregamento',
+            equipmentType: 'Medidor',
+            instrumentRole: 'meter',
+            quantity: 1,
+            installLocation: 'Plataforma 1',
+            tag: 'FT-5.1',
+            serialNumber: 'SN-P1-A',
+            product: 'Diesel',
+            presetTag: 'FIQ 1A/1B',
+            presetSerial: 'M2302776 / M2302778',
+          ),
+          ClientEquipment(
+            id: 'm-1-2',
+            systemType: 'Carregamento',
+            equipmentType: 'Medidor',
+            instrumentRole: 'meter',
+            quantity: 1,
+            installLocation: 'Plataforma 1',
+            tag: 'FT-5.2',
+            serialNumber: 'SN-P1-B',
+            product: 'Etanol',
+            presetTag: 'FIQ 1A/1B',
+            presetSerial: 'M2302776 / M2302778',
+          ),
+        ],
+        updatedAt: DateTime(2026, 12, 6),
+      );
+
+      final pool = clientEquipmentForCalibration(
+        equipment: client.equipment,
+        kind: CalibrationKind.volumetric,
+        usedIds: const {},
+      );
+      expect(pool.any((e) => e.id.startsWith('pad-')), isFalse);
+      expect(pool.length, 3);
+
+      final stuck = [
+        OsCalibrationSlot(
+          id: 'v304',
+          kind: 'volumetric',
+          certificateNumber: 'GS-VOL-2026-0304',
+          equipmentId: 'pad-4a',
+          presetTag: 'FIQ 4A',
+          presetSerial: 'M2302775',
+        ),
+        OsCalibrationSlot(
+          id: 'v305',
+          kind: 'volumetric',
+          certificateNumber: 'GS-VOL-2026-0305',
+          equipmentId: 'pad-4b',
+          presetTag: 'FIQ 4A',
+          presetSerial: 'M2302775',
+        ),
+        OsCalibrationSlot(
+          id: 'v306',
+          kind: 'volumetric',
+          certificateNumber: 'GS-VOL-2026-0306',
+          equipmentId: 'm-4-1',
+          equipmentTag: 'FT-1.1',
+          serialNumber: '21381249',
+          product: 'Gasolina',
+          presetTag: 'FIQ 4A/4B',
+          presetSerial: 'M2302775 / M2302779',
+        ),
+      ];
+
+      expect(stuck[0].needsCadastro, isTrue);
+      expect(calibrationSlotReadyForLabel(stuck[0]), isFalse);
+
+      final fixed = refreshOsCalibrationSlots(
+        slots: stuck,
+        client: client,
+        onlyFillEmptySerial: true,
+      );
+
+      expect(fixed[0].equipmentTag, isNotEmpty);
+      expect(fixed[0].serialNumber, isNotEmpty);
+      expect(fixed[0].presetTag, isNot(equals('FIQ 4A')));
+      expect(fixed[1].equipmentTag, isNotEmpty);
+      expect(fixed[1].serialNumber, isNotEmpty);
+      expect(
+        {fixed[0].serialNumber, fixed[1].serialNumber},
+        containsAll(['SN-P1-A', 'SN-P1-B']),
+      );
+      expect(fixed[2].serialNumber, '21381249');
+      expect(fixed[2].equipmentTag, 'FT-1.1');
+      expect(client.equipment.length, 5);
+    },
+  );
 }
