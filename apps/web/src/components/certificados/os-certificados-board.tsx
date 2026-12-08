@@ -188,6 +188,12 @@ export function OsCertificadosBoard({
         >
           Livro da OS
         </Link>
+        <Link
+          href={`/os/${osId}/adesivos`}
+          className="rounded-xl bg-brass px-3.5 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
+        >
+          Imprimir adesivos
+        </Link>
       </div>
 
       {filtered.length === 0 ? (

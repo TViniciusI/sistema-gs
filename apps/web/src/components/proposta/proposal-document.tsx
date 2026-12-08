@@ -16,6 +16,7 @@ import {
   itemTotal,
   parseBrl,
   proposalNumberLabel,
+  proposalSignatureStamp,
   proposalSubtotal,
   proposalTotal,
   servicesWithMode,
@@ -221,11 +222,11 @@ function CompanySection() {
         </div>
         <p className="pp-para">{GS_ABOUT}</p>
       </div>
-      <Title>Objetivo</Title>
+      <Title>Valores</Title>
       <GoldList items={GS_OBJECTIVES} />
       <Statement title="Missão" text={GS_MISSION} />
       <Statement title="Visão" text={GS_VISION} />
-      <Statement title="Política de Qualidade" text={GS_QUALITY_POLICY} />
+      <Statement title="Compromisso" text={GS_QUALITY_POLICY} />
     </>
   );
 }
@@ -511,7 +512,9 @@ function Investment({ draft }: { draft: ProposalDraft }) {
           rows={[
             ["Impostos", draft.taxes.trim() || "—"],
             ["Valor do Serviço", money(subtotal)],
-            ["Desconto", discount > 0 ? `- ${formatBrl(discount)}` : "—"],
+            ...(discount > 0
+              ? [["Desconto", `- ${formatBrl(discount)}`]]
+              : []),
             ["Valor total da Proposta", money(proposalTotal(draft))],
             ...payments.map((payment, index) => [
               `Condição de Pagamento – Opção ${index + 1}`,
@@ -527,6 +530,9 @@ function Investment({ draft }: { draft: ProposalDraft }) {
 
 function Conclusion({ draft }: { draft: ProposalDraft }) {
   const client = draft.clientName.trim() || "a contratante";
+  const mode = draft.signatureMode || "electronic";
+  const who = draft.signerName.trim() || "—";
+  const role = draft.signerRole.trim();
   return (
     <div className="pp-signature">
       <Title>Conclusão</Title>
@@ -544,9 +550,32 @@ function Conclusion({ draft }: { draft: ProposalDraft }) {
       <p className="pp-para" style={{ marginTop: "12pt", fontWeight: 700 }}>
         Agradeço sua atenção.
       </p>
-      <div className="rule" />
-      <div className="name">{draft.signerName}</div>
-      <div className="role">Cargo: {draft.signerRole}</div>
+      {mode === "electronic" ? (
+        <div className="pp-e-stamp">
+          <div className="pp-e-stamp-label">Assinado eletronicamente por:</div>
+          <div className="pp-e-stamp-name">{who}</div>
+          {role ? <div className="pp-e-stamp-line">Cargo: {role}</div> : null}
+          <div className="pp-e-stamp-line">
+            Data: {proposalSignatureStamp(draft.issueDate)}
+          </div>
+          <div className="pp-e-stamp-line">
+            {GS_COMPANY.legalName} CNPJ:
+            <br />
+            {GS_COMPANY.cnpj}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="rule" />
+          {mode === "digital" ? (
+            <div className="pp-digital-space">
+              Espaço para assinatura digital ICP-Brasil
+            </div>
+          ) : null}
+          <div className="name">{who}</div>
+          {role ? <div className="role">Cargo: {role}</div> : null}
+        </>
+      )}
       <div style={{ marginTop: "12pt" }}>
         <Pairs
           rows={[

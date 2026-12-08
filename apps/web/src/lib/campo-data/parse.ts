@@ -126,6 +126,7 @@ export function parseUser(raw: unknown): CampoUser | null {
     permissions: text(u.permissoes) || text(u.permissions) || "geral",
     cargo: text(u.cargo),
     funcao: text(u.funcao),
+    jornada: text(u.jornada) || text(u.schedules) || text(u.carga),
   };
 }
 

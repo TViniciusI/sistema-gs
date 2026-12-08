@@ -18,7 +18,18 @@ export {
   getCampoOrder,
   resolveCampoOsNumber,
   saveCampoOrder,
+  saveCampoRdo,
 } from "./orders";
+export {
+  canFillRdoStatus,
+  dateInputToIso,
+  isoToDateInput,
+  isTechOpenStatus,
+  osTeamNames,
+  todayIsoDateSp,
+  toTechOsLite,
+} from "./tech-area";
+export type { TechOsLite } from "./tech-area";
 export {
   isExcludedFromTechLoad,
   isFieldTechnicianUser,
@@ -60,6 +71,7 @@ export {
   listCampoUsers,
   setCampoUserActive,
   setCampoUserCargo,
+  setCampoUserJornada,
   setCampoUserPermissions,
   setCampoUserRole,
   updateCampoProfile,
@@ -168,6 +180,8 @@ export {
   rdoWorkedMinutes,
 } from "./work-hours";
 export { sendCampoOsMail } from "./mail";
+export { saveCampoOsFolderFiles } from "./os-folder";
+export type { OsFolderFileInput } from "./os-folder";
 export { pendingCatalogFromOrders } from "./catalog-review";
 export type { PendingCatalogItem } from "./catalog-review";
 export { loadOsCatalogCheck, rawOsSlots, slotJobResolver } from "./os-catalog";

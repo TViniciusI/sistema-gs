@@ -12,7 +12,7 @@ export default async function PropostasPage() {
       <PageHeader
         eyebrow="Comercial"
         title="Propostas"
-        description="Escolha o cliente para gerar a proposta técnica comercial. A OS só é gerada depois que o cliente aprovar."
+        description="Acompanhe propostas emitidas, aprovadas e canceladas. Gere a partir do cliente; a OS só nasce depois da aprovação."
       />
       <PropostaBoard
         clients={clients
