@@ -10,6 +10,7 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
 import {
   CONNECTIONS_LABELS,
@@ -37,6 +38,8 @@ import {
   removeProposalDraft,
   saveProposalDraft,
 } from "@/lib/proposta/storage";
+import { proposalElementToPdfBase64 } from "@/lib/proposta/pdf-drive";
+import { saveProposalPdfToDriveAction } from "@/app/(app)/propostas/drive-actions";
 import { ProposalDocument } from "./proposal-document";
 
 const inputClass =
@@ -297,11 +300,63 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     applyStatus("cancelada");
   };
 
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveMsg, setDriveMsg] = useState<string | null>(null);
+  const [driveErr, setDriveErr] = useState<string | null>(null);
+
   const print = () => {
     if (draft.status === "rascunho" || !draft.status) {
       applyStatus("emitida");
     }
     window.print();
+  };
+
+  const saveToDrive = async () => {
+    setDriveErr(null);
+    setDriveMsg(null);
+    setDriveBusy(true);
+    try {
+      flushSync(() => setTab("previa"));
+      // Garante layout da prévia antes de capturar o PDF.
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      await new Promise((resolve) => setTimeout(resolve, 120));
+
+      const root = document.querySelector(
+        '[data-testid="proposal-preview"] #proposal-document, [data-testid="proposal-preview"] .proposal-doc',
+      ) as HTMLElement | null;
+      if (!root) {
+        setDriveErr("Abra a prévia do documento e tente de novo.");
+        return;
+      }
+
+      const data = await proposalElementToPdfBase64(root);
+      const result = await saveProposalPdfToDriveAction({
+        proposalNumber: draft.number || "sem-numero",
+        clientName: draft.clientName,
+        data,
+      });
+      if (!result.ok) {
+        setDriveErr(result.error || "Não salvou no Drive.");
+        return;
+      }
+      if (draft.status === "rascunho" || !draft.status) {
+        applyStatus("emitida");
+      }
+      setDriveMsg(
+        result.folderUrl
+          ? "PDF salvo no Google Drive (sem baixar)."
+          : "PDF salvo no Google Drive.",
+      );
+      if (result.folderUrl) {
+        window.open(result.folderUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setDriveErr(
+        err instanceof Error ? err.message : "Falha ao gerar o PDF.",
+      );
+    } finally {
+      setDriveBusy(false);
+    }
   };
 
   return (
@@ -325,12 +380,28 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
           <button
             type="button"
             onClick={print}
-            className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
+            className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
           >
-            Imprimir / salvar PDF
+            Imprimir
+          </button>
+          <button
+            type="button"
+            disabled={driveBusy}
+            onClick={() => void saveToDrive()}
+            className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2 disabled:opacity-60"
+          >
+            {driveBusy ? "Salvando no Drive…" : "Salvar no Drive"}
           </button>
         </div>
       </div>
+      {driveErr || driveMsg ? (
+        <div className="no-print mb-4 space-y-1">
+          {driveErr ? (
+            <p className="text-sm text-danger">{driveErr}</p>
+          ) : null}
+          {driveMsg ? <p className="text-sm text-ok">{driveMsg}</p> : null}
+        </div>
+      ) : null}
 
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-white px-4 py-3">
         <div>
