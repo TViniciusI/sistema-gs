@@ -16,12 +16,15 @@ import {
   SERVICE_MODE_LABELS,
   formatBrl,
   hasPrices,
+  hasService,
   itemTotal,
+  normalizeAcceptanceCriteria,
   normalizeProposalServices,
   proposalSubtotal,
   proposalTotal,
   serviceText,
   type ConnectionsMode,
+  type ProposalAcceptanceCriteria,
   type ProposalCounts,
   type ProposalDraft,
   type ProposalItem,
@@ -167,6 +170,9 @@ function loadSaved(clientId: string): ProposalDraft | null {
       ...draft,
       counts,
       services: normalizeProposalServices(draft.services, counts),
+      acceptanceCriteria: normalizeAcceptanceCriteria(
+        draft.acceptanceCriteria,
+      ),
     };
   } catch {
     return null;
@@ -669,6 +675,52 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
                 }
               />
             </Field>
+          </Card>
+
+          <Card
+            title="Critérios de aceitação"
+            hint="Texto que sai no PDF. Só entram no documento os serviços Incluso/Opcional."
+          >
+            {(
+              [
+                ["volumetric", "Calibração volumétrica"],
+                ["density", "Calibração de densidade"],
+                ["temperature", "Calibração de temperatura – PT100"],
+                ["temperatureMesh", "Calibração de malha de temperatura"],
+              ] as const
+            )
+              .filter(([serviceId]) =>
+                serviceId === "temperature"
+                  ? hasService(draft, "temperature") ||
+                    hasService(draft, "meterTemperature")
+                  : hasService(draft, serviceId),
+              )
+              .map(([key, label]) => (
+                <Field key={key} label={label}>
+                  <TextArea
+                    rows={3}
+                    value={draft.acceptanceCriteria[key]}
+                    onChange={(text) =>
+                      patch({
+                        acceptanceCriteria: {
+                          ...draft.acceptanceCriteria,
+                          [key]: text,
+                        } satisfies ProposalAcceptanceCriteria,
+                      })
+                    }
+                  />
+                </Field>
+              ))}
+            {!hasService(draft, "volumetric") &&
+            !hasService(draft, "density") &&
+            !hasService(draft, "temperature") &&
+            !hasService(draft, "temperatureMesh") &&
+            !hasService(draft, "meterTemperature") ? (
+              <p className="text-xs text-navy/50">
+                Inclua volumétrica, densidade, PT100 ou malha nos serviços para
+                editar os critérios aqui.
+              </p>
+            ) : null}
           </Card>
 
           <Card

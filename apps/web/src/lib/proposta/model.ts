@@ -64,8 +64,18 @@ export type ProposalDraft = {
   taxes: string;
   payments: string[];
 
+  /** Textos editáveis da seção Critérios de Aceitação no PDF. */
+  acceptanceCriteria: ProposalAcceptanceCriteria;
+
   signerName: string;
   signerRole: string;
+};
+
+export type ProposalAcceptanceCriteria = {
+  volumetric: string;
+  density: string;
+  temperature: string;
+  temperatureMesh: string;
 };
 
 export const SERVICE_IDS = [
@@ -97,7 +107,7 @@ export const DEFAULT_PAYMENTS = [
   "100% a 21 DDL",
 ];
 
-export const ACCEPTANCE_CRITERIA = {
+export const ACCEPTANCE_CRITERIA: ProposalAcceptanceCriteria = {
   volumetric:
     "Em 2 repetições de cada vazão com erro de até 0,05% ou conforme manual do equipamento. Em caso de não conformidade do equipamento será informada ao responsável da base e emitido o certificado de calibração de não conformidade;",
   density:
@@ -106,7 +116,21 @@ export const ACCEPTANCE_CRITERIA = {
     "O erro máximo admissível na calibração de um sensor PT100 segue os limites de tolerância definidos pela norma internacional IEC 60751, Classe B de até 0,30ºC.",
   temperatureMesh:
     "O erro máximo admissível na calibração da malha de temperatura segue os limites de tolerância do sistema e da norma internacional IEC 60751, Classe B de até 0,30ºC.",
-} as const;
+};
+
+export function normalizeAcceptanceCriteria(
+  value: Partial<ProposalAcceptanceCriteria> | undefined,
+): ProposalAcceptanceCriteria {
+  return {
+    volumetric:
+      value?.volumetric?.trim() || ACCEPTANCE_CRITERIA.volumetric,
+    density: value?.density?.trim() || ACCEPTANCE_CRITERIA.density,
+    temperature:
+      value?.temperature?.trim() || ACCEPTANCE_CRITERIA.temperature,
+    temperatureMesh:
+      value?.temperatureMesh?.trim() || ACCEPTANCE_CRITERIA.temperatureMesh,
+  };
+}
 
 export const GS_COMPANY = {
   legalName: "GS SOLUÇÕES LTDA",

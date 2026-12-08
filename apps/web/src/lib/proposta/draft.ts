@@ -1,4 +1,5 @@
 import {
+  ACCEPTANCE_CRITERIA,
   DEFAULT_PAYMENTS,
   SERVICE_IDS,
   addDaysIso,
@@ -193,6 +194,7 @@ export function draftFromSeed(seed: ProposalSeed): ProposalDraft {
     discount: "",
     taxes: "ISS INCLUSO",
     payments: [...DEFAULT_PAYMENTS],
+    acceptanceCriteria: { ...ACCEPTANCE_CRITERIA },
     signerName: "Cleber Guimarães",
     signerRole: "Diretor / Técnico em Instrumentação Industrial",
   };

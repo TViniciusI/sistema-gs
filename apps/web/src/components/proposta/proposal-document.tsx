@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  ACCEPTANCE_CRITERIA,
   GS_ABOUT,
   GS_COMPANY,
   GS_MISSION,
@@ -14,6 +13,7 @@ import {
   formatQuantity,
   hasService,
   itemTotal,
+  normalizeAcceptanceCriteria,
   parseBrl,
   proposalNumberLabel,
   proposalSubtotal,
@@ -352,6 +352,7 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
 }
 
 function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
+  const criteria = normalizeAcceptanceCriteria(draft.acceptanceCriteria);
   const hasVolumetric = hasService(draft, "volumetric");
   const hasDensity = hasService(draft, "density");
   const hasPt100 =
@@ -432,25 +433,25 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
           {hasVolumetric ? (
             <Statement
               title="Calibração Volumétrica"
-              text={ACCEPTANCE_CRITERIA.volumetric}
+              text={criteria.volumetric}
             />
           ) : null}
           {hasDensity ? (
             <Statement
               title="Calibração de Densidade"
-              text={ACCEPTANCE_CRITERIA.density}
+              text={criteria.density}
             />
           ) : null}
           {hasPt100 ? (
             <Statement
               title="Calibração de Temperatura – PT100"
-              text={ACCEPTANCE_CRITERIA.temperature}
+              text={criteria.temperature}
             />
           ) : null}
           {hasMesh ? (
             <Statement
               title="Calibração de Malha de Temperatura"
-              text={ACCEPTANCE_CRITERIA.temperatureMesh}
+              text={criteria.temperatureMesh}
             />
           ) : null}
         </>
