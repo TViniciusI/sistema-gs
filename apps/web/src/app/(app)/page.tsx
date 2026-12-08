@@ -316,7 +316,7 @@ export default async function DashboardPage() {
                 icon: Icons.clock,
               },
               { href: "/vencimentos", label: "Vencimentos", icon: Icons.clock },
-              { href: "/campo", label: "App campo", icon: Icons.phone },
+              { href: "/campo", label: "Área do técnico", icon: Icons.phone },
             ].map((item) => (
               <Link
                 key={item.href}

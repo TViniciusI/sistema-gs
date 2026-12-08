@@ -20,6 +20,7 @@ const GROUPS = [
       { href: "/clientes", label: "Clientes e sistemas", icon: Icons.building },
       { href: "/equipe", label: "Funcionários", icon: Icons.users },
       { href: "/documentos", label: "Documentos RH", icon: Icons.users },
+      { href: "/campo", label: "Área do técnico", icon: Icons.phone },
     ],
   },
   {
@@ -43,7 +44,6 @@ const GROUPS = [
     items: [
       { href: "/auditoria", label: "Auditoria", icon: Icons.shield },
       { href: "/configuracoes", label: "Configurações", icon: Icons.settings },
-      { href: "/campo", label: "App de campo", icon: Icons.phone },
     ],
   },
 ];

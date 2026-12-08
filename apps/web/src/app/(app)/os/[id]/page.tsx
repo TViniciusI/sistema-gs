@@ -218,6 +218,12 @@ export default async function OsDetailPage({
                 Livro
               </Link>
               <Link
+                href={`/os/${os.id}/adesivos`}
+                className="text-sm font-semibold text-navy/60 hover:text-navy"
+              >
+                Adesivos
+              </Link>
+              <Link
                 href={`/os/${os.id}/certificados`}
                 className="text-sm font-semibold text-navy/60 hover:text-navy"
               >
