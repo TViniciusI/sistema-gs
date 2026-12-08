@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { logout } from "@/app/login/actions";
 import { BrandLogo } from "@/components/brand";
 import { Icons } from "@/components/icons";
+import { sistemaVersionLabel } from "@/lib/sistema-version";
 
 const GROUPS = [
   {
@@ -153,24 +154,29 @@ export function Sidebar({
         </div>
 
         {!collapsed ? (
-          <div className="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggle}
-              className="flex-1 rounded-xl border border-white/15 px-3 py-2 text-[12px] text-paper/70 hover:bg-white/8"
-            >
-              Recolher
-            </button>
-            <form action={logout}>
+          <>
+            <p className="mt-3 text-[10px] uppercase tracking-[0.16em] text-paper/35">
+              Sistema {sistemaVersionLabel}
+            </p>
+            <div className="mt-2 flex items-center gap-2">
               <button
-                type="submit"
-                className="rounded-xl border border-white/15 px-3 py-2 text-brass hover:bg-white/8"
-                title="Sair"
+                type="button"
+                onClick={onToggle}
+                className="flex-1 rounded-xl border border-white/15 px-3 py-2 text-[12px] text-paper/70 hover:bg-white/8"
               >
-                {Icons.logout}
+                Recolher
               </button>
-            </form>
-          </div>
+              <form action={logout}>
+                <button
+                  type="submit"
+                  className="rounded-xl border border-white/15 px-3 py-2 text-brass hover:bg-white/8"
+                  title="Sair"
+                >
+                  {Icons.logout}
+                </button>
+              </form>
+            </div>
+          </>
         ) : (
           <button
             type="button"
