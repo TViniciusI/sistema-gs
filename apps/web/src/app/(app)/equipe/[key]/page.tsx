@@ -67,6 +67,12 @@ export default async function EquipeFichaPage({
           Horas de campo
         </Link>
         <Link
+          href={`/equipe/${rawKey}/carga`}
+          className="text-sm font-medium text-brass hover:text-navy"
+        >
+          Carga horária
+        </Link>
+        <Link
           href="/documentos"
           className="text-sm font-medium text-navy/60 hover:text-navy"
         >
