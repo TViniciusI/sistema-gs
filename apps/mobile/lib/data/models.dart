@@ -506,7 +506,9 @@ class OsCalibrationSlot {
   final String catalogReviewedBy;
 
   bool get needsCadastro {
-    if (equipmentId.trim().isNotEmpty) return false;
+    // TAG ou N/S do instrumento bastam. equipmentId sozinho NÃO basta:
+    // pad/fantasma de preset (FIQ sem medidor) gerava "com cadastro" e
+    // adesivo sem N/S.
     if (equipmentTag.trim().isNotEmpty || serialNumber.trim().isNotEmpty) {
       return false;
     }

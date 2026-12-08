@@ -3273,17 +3273,16 @@ bool clientEquipmentMatchesCalibrationKind(
   switch (kind) {
     case CalibrationKind.volumetric:
     case CalibrationKind.volumetricInverted:
-      // Só medidor / vazão — não “rouba” PT100, densímetro nem pressão.
+      // Só medidor / vazão com identidade (TAG ou N/S). Pad vazio do
+      // sistema (só preset FIQ) não entra no pool — senão “rouba” slot
+      // e o adesivo sai sem N/S do medidor.
       if (isDens || isPt || isPressure || isTelemetry) return false;
+      final hasMeterIdentity =
+          item.tag.trim().isNotEmpty || item.serialNumber.trim().isNotEmpty;
+      if (!hasMeterIdentity) return false;
       return isMeter ||
-          item.presetTag.trim().isNotEmpty ||
-          item.presetSerial.trim().isNotEmpty ||
           type.contains('skid') ||
-          type.contains('preset') ||
-          // Instrumento genérico com TAG+N/S e papel de medidor (padrão).
-          (role == ClientInstrumentRole.meter &&
-              item.tag.trim().isNotEmpty &&
-              item.serialNumber.trim().isNotEmpty);
+          (role == ClientInstrumentRole.meter);
     case CalibrationKind.telemetry:
       return isTelemetry;
     case CalibrationKind.temperature:
@@ -3503,6 +3502,9 @@ ClientEquipment? matchClientEquipmentForSlot({
   byTag = byProduct(byTag);
   byPreset = byProduct(byPreset);
 
+  bool usableMeter(ClientEquipment item) =>
+      item.tag.trim().isNotEmpty || item.serialNumber.trim().isNotEmpty;
+
   if (preferRematch) {
     // No pull forçado a TAG manda: o N/S do slot pode ainda ser o do vínculo
     // errado (contaminado). Trocar pela linha certa do Excel.
@@ -3513,13 +3515,15 @@ ClientEquipment? matchClientEquipmentForSlot({
       if (tagKey.isEmpty || hitTag.isEmpty || hitTag == tagKey) return hit;
     }
     if (byPreset.length == 1 && tagKey.isEmpty && serialKey.isEmpty) {
-      return byPreset.first;
+      final hit = byPreset.first;
+      if (usableMeter(hit)) return hit;
     }
   } else {
     if (bySerial.length == 1) return bySerial.first;
     if (byTag.length == 1) return byTag.first;
     if (byPreset.length == 1 && tagKey.isEmpty && serialKey.isEmpty) {
-      return byPreset.first;
+      final hit = byPreset.first;
+      if (usableMeter(hit)) return hit;
     }
   }
 
@@ -3747,9 +3751,38 @@ List<OsCalibrationSlot> refreshOsCalibrationSlots({
         null;
   }
 
+  // Fantasma de preset (FIQ sem TAG/N/S do medidor): limpa só o vínculo do
+  // slot da OS para religar ao próximo medidor livre do cadastro. Não mexe
+  // no cadastro do cliente — só no planejamento da OS.
+  bool phantomPresetOnly(OsCalibrationSlot slot) {
+    if (slot.equipmentTag.trim().isNotEmpty ||
+        slot.serialNumber.trim().isNotEmpty) {
+      return false;
+    }
+    if (slot.jobId.trim().isNotEmpty ||
+        slot.catalogStatus.trim().isNotEmpty ||
+        slot.dataCheck.trim().isNotEmpty) {
+      return false;
+    }
+    if (_jobForOsSlot(slot, jobs: jobs, osId: osId, osNumber: osNumber) !=
+        null) {
+      return false;
+    }
+    final linked = equipmentById[slot.equipmentId.trim()];
+    if (linked != null &&
+        (linked.tag.trim().isNotEmpty ||
+            linked.serialNumber.trim().isNotEmpty)) {
+      // Id aponta para medidor real: merge vai completar TAG/N/S.
+      return false;
+    }
+    return slot.equipmentId.trim().isNotEmpty ||
+        slot.presetTag.trim().isNotEmpty ||
+        slot.presetSerial.trim().isNotEmpty;
+  }
+
   working = [
     for (final slot in working)
-      if (staleIdentity(slot))
+      if (staleIdentity(slot) || phantomPresetOnly(slot))
         slot.copyWith(
           equipmentId: '',
           equipmentTag: '',
@@ -4316,15 +4349,18 @@ List<OsCalibrationSlot> enrichOsSlotsFromCalibrationJobs({
 }
 
 /// Tem TAG/N/S no slot ou no certificado já preenchido (para adesivo).
+/// equipmentId sozinho (pad/fantasma de preset) não libera adesivo.
 bool calibrationSlotReadyForLabel(
   OsCalibrationSlot slot, {
   CalibrationJob? job,
 }) {
-  if (!slot.needsCadastro) return true;
+  if (slot.equipmentTag.trim().isNotEmpty ||
+      _meterSerialForDisplay(slot, job).isNotEmpty) {
+    return true;
+  }
   if (job == null) return false;
   return job.equipmentTag.trim().isNotEmpty ||
-      job.serialNumber.trim().isNotEmpty ||
-      job.equipmentId.trim().isNotEmpty;
+      _meterSerialForDisplay(slot, job).isNotEmpty;
 }
 
 /// Cadastro pendente significa que TAG/N/S não existem nem no slot nem no
