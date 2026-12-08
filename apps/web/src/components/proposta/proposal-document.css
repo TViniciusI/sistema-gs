@@ -497,6 +497,26 @@
   margin-top: 12pt;
 }
 
+.pp-fmt-li {
+  position: relative;
+  padding-left: 14pt;
+  margin: 0 0 3pt;
+  text-align: justify;
+}
+
+.pp-fmt-li::before {
+  content: attr(data-bullet);
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--pp-gold);
+  font-weight: 700;
+}
+
+.pp-fmt-gap {
+  height: 6pt;
+}
+
 /* ---------- impressão ---------- */
 
 @page {

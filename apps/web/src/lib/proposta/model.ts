@@ -67,6 +67,24 @@ export type ProposalDraft = {
   /** Textos editáveis da seção Critérios de Aceitação no PDF. */
   acceptanceCriteria: ProposalAcceptanceCriteria;
 
+  /** Blocos de texto da proposta (todos editáveis). */
+  coverSubtitle: string;
+  aboutCompany: string;
+  /** Uma linha por objetivo (podem usar ● ○ e **negrito**). */
+  objectives: string;
+  mission: string;
+  vision: string;
+  qualityPolicy: string;
+  connectionsWithoutText: string;
+  connectionsWithText: string;
+  conclusionP1: string;
+  conclusionP2: string;
+  conclusionThanks: string;
+  /** Listas de documentos (uma linha cada). */
+  documentsStandards: string;
+  documentsInstruments: string;
+  documentsNorms: string;
+
   signerName: string;
   signerRole: string;
 };
@@ -129,6 +147,77 @@ export function normalizeAcceptanceCriteria(
       value?.temperature?.trim() || ACCEPTANCE_CRITERIA.temperature,
     temperatureMesh:
       value?.temperatureMesh?.trim() || ACCEPTANCE_CRITERIA.temperatureMesh,
+  };
+}
+
+export const DEFAULT_CONNECTIONS_WITHOUT =
+  "Responsabilidade da empresa contratante com apoio do técnico da contratada, sendo necessário 1 pessoal da base para ficar no Preset e no apoio durante toda a calibração;";
+
+export const DEFAULT_CONNECTIONS_WITH =
+  "Responsabilidade da empresa contratada com apoio da contratante, sendo necessário 1 operador para ficar em cima do CT ou acompanhando durante a calibração;";
+
+export const DEFAULT_CONCLUSION_P1 =
+  "Esperamos ansiosamente trabalhar com {cliente} e apoiar seus esforços de aprimoramento da automação e controle de processos. Acreditamos ser possível enfrentar os desafios futuros e estar prontos para trabalhar em parceria com você para oferecer uma solução eficaz de suporte de assistência técnica.";
+
+export const DEFAULT_CONCLUSION_P2 =
+  "Aproveito a oportunidade para me colocar à sua disposição para quaisquer esclarecimentos adicionais que se fizerem necessários, subscrevemo-nos.";
+
+export const DEFAULT_CONCLUSION_THANKS = "Agradeço sua atenção.";
+
+export function applyProposalPlaceholders(
+  template: string,
+  draft: Pick<ProposalDraft, "clientName">,
+): string {
+  const client = draft.clientName.trim() || "a contratante";
+  return String(template ?? "").replaceAll("{cliente}", client);
+}
+
+export function linesToList(raw: string): string[] {
+  return String(raw ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function normalizeProposalContent(
+  draft: Partial<ProposalDraft>,
+): Pick<
+  ProposalDraft,
+  | "coverSubtitle"
+  | "aboutCompany"
+  | "objectives"
+  | "mission"
+  | "vision"
+  | "qualityPolicy"
+  | "connectionsWithoutText"
+  | "connectionsWithText"
+  | "conclusionP1"
+  | "conclusionP2"
+  | "conclusionThanks"
+  | "documentsStandards"
+  | "documentsInstruments"
+  | "documentsNorms"
+> {
+  return {
+    coverSubtitle: draft.coverSubtitle?.trim() || "Empresa Especializada",
+    aboutCompany: draft.aboutCompany?.trim() || GS_ABOUT,
+    objectives:
+      draft.objectives?.trim() ||
+      GS_OBJECTIVES.map((item) => `● ${item}`).join("\n"),
+    mission: draft.mission?.trim() || GS_MISSION,
+    vision: draft.vision?.trim() || GS_VISION,
+    qualityPolicy: draft.qualityPolicy?.trim() || GS_QUALITY_POLICY,
+    connectionsWithoutText:
+      draft.connectionsWithoutText?.trim() || DEFAULT_CONNECTIONS_WITHOUT,
+    connectionsWithText:
+      draft.connectionsWithText?.trim() || DEFAULT_CONNECTIONS_WITH,
+    conclusionP1: draft.conclusionP1?.trim() || DEFAULT_CONCLUSION_P1,
+    conclusionP2: draft.conclusionP2?.trim() || DEFAULT_CONCLUSION_P2,
+    conclusionThanks:
+      draft.conclusionThanks?.trim() || DEFAULT_CONCLUSION_THANKS,
+    documentsStandards: draft.documentsStandards?.trim() || "",
+    documentsInstruments: draft.documentsInstruments?.trim() || "",
+    documentsNorms: draft.documentsNorms?.trim() || "",
   };
 }
 
