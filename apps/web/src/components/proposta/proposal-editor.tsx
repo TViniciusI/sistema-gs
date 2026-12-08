@@ -15,6 +15,7 @@ import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
   SIGNATURE_MODE_LABELS,
+  addDaysIso,
   formatBrl,
   hasPrices,
   itemTotal,
@@ -150,7 +151,7 @@ function SmallButton({
   );
 }
 
-function loadSaved(clientId: string): ProposalDraft | null {
+function loadSaved(clientId: string, today: string): ProposalDraft | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_PREFIX + clientId);
     if (!raw) return null;
@@ -158,9 +159,17 @@ function loadSaved(clientId: string): ProposalDraft | null {
     if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
       return null;
     }
+    const saved = parsed as ProposalDraft;
+    const validUntil =
+      saved.validUntil && saved.validUntil >= today
+        ? saved.validUntil
+        : addDaysIso(today, 14);
     return {
-      ...(parsed as ProposalDraft),
-      signatureMode: normalizeSignatureMode(parsed.signatureMode),
+      ...saved,
+      signatureMode: normalizeSignatureMode(saved.signatureMode),
+      // Sempre abre com a data do dia; o campo continua editável.
+      issueDate: today,
+      validUntil,
     };
   } catch {
     return null;
@@ -190,7 +199,7 @@ export function ProposalEditor({ seed }: { seed: ProposalSeed }) {
 
 function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   const router = useRouter();
-  const [saved] = useState(() => loadSaved(seed.clientId));
+  const [saved] = useState(() => loadSaved(seed.clientId, seed.today));
   const [draft, setDraft] = useState<ProposalDraft>(
     () => saved ?? draftFromSeed(seed),
   );
