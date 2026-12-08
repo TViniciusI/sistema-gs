@@ -47,6 +47,8 @@ export default async function OsAdesivosPage({
       systemTag: text(slotRaw.systemTag) || text(raw.systemTag),
       presetTag: text(slotRaw.presetTag) || text(raw.presetTag),
       installLocation: slot.installLocation || text(raw.site),
+      product:
+        text(slotRaw.product) || text(raw.fluid) || text(raw.product),
       labelDate: slot.labelDate,
       calibrationDate: text(raw.calibrationDate),
       osId: os.id,

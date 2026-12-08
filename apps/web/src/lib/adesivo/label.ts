@@ -23,11 +23,150 @@ export type LabelCertItem = {
   systemTag: string;
   presetTag: string;
   installLocation: string;
+  /** Fluido / produto do uso (slot.product ou job.fluid). */
+  product: string;
   /** dd/MM/yyyy preferencial do técnico (slot.labelDate). */
   labelDate: string;
   calibrationDate: string;
   osId: string;
 };
+
+export type LabelConjunto = {
+  key: string;
+  installLocation: string;
+  presetTag: string;
+  systemTag: string;
+  product: string;
+  items: LabelCertItem[];
+  meter?: LabelCertItem;
+  pt100?: LabelCertItem;
+  densimeter?: LabelCertItem;
+};
+
+function isVolumetricKind(kind: string) {
+  return kind === "volumetric" || kind === "volumetricInverted";
+}
+
+function isTempKind(kind: string) {
+  return kind === "temperature" || kind === "temperatureMesh";
+}
+
+function isDensityKind(kind: string) {
+  return kind === "density";
+}
+
+/** Locais de instalação distintos desta OS (plataformas etc.). */
+export function uniqueLabelInstallLocations(items: LabelCertItem[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const loc = item.installLocation.trim();
+    if (!loc) continue;
+    const key = loc.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(loc);
+  }
+  return out.sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+function conjuntoProduct(items: LabelCertItem[]): string {
+  const volumetric = items.find((i) => isVolumetricKind(i.kind));
+  const fromMeter = volumetric?.product.trim();
+  if (fromMeter) return fromMeter;
+  for (const item of items) {
+    if (item.product.trim()) return item.product.trim();
+  }
+  return "";
+}
+
+/** Agrupa certificados da OS por conjunto (preset / sistema / local+tag). */
+export function labelConjuntos(items: LabelCertItem[]): LabelConjunto[] {
+  const byKey = new Map<string, LabelCertItem[]>();
+  for (const item of items) {
+    const key = meterGroupKey(item);
+    const list = byKey.get(key) || [];
+    list.push(item);
+    byKey.set(key, list);
+  }
+  const out: LabelConjunto[] = [];
+  for (const [key, group] of byKey) {
+    const sorted = [...group].sort((a, b) => {
+      const byKind = kindOrder(a.kind) - kindOrder(b.kind);
+      if (byKind) return byKind;
+      return certOrder(a.certificateNumber) - certOrder(b.certificateNumber);
+    });
+    const primary = sorted[0];
+    const meter = sorted.find((i) => isVolumetricKind(i.kind));
+    const pt100 = sorted.find((i) => isTempKind(i.kind));
+    const densimeter = sorted.find((i) => isDensityKind(i.kind));
+    out.push({
+      key,
+      installLocation: primary.installLocation.trim(),
+      presetTag:
+        primary.presetTag.trim() ||
+        meter?.equipmentTag.trim() ||
+        primary.systemTag.trim() ||
+        primary.equipmentTag.trim(),
+      systemTag: primary.systemTag.trim(),
+      product: conjuntoProduct(sorted),
+      items: sorted,
+      meter,
+      pt100,
+      densimeter,
+    });
+  }
+  return out.sort((a, b) => {
+    const byLoc = a.installLocation.localeCompare(b.installLocation, "pt-BR");
+    if (byLoc) return byLoc;
+    const byPreset = a.presetTag.localeCompare(b.presetTag, "pt-BR");
+    if (byPreset) return byPreset;
+    return a.product.localeCompare(b.product, "pt-BR");
+  });
+}
+
+export function filterLabelConjuntos(
+  conjuntos: LabelConjunto[],
+  filters: { installLocation?: string; product?: string; query?: string },
+): LabelConjunto[] {
+  const loc = (filters.installLocation || "").trim().toLowerCase();
+  const product = (filters.product || "").trim().toLowerCase();
+  const query = (filters.query || "").trim().toLowerCase();
+  return conjuntos.filter((c) => {
+    if (loc && c.installLocation.toLowerCase() !== loc) return false;
+    if (product) {
+      const hit = c.product.toLowerCase().includes(product);
+      if (!hit) return false;
+    }
+    if (!query) return true;
+    const hay = [
+      c.presetTag,
+      c.systemTag,
+      c.product,
+      c.installLocation,
+      ...c.items.map((i) => i.equipmentTag),
+      ...c.items.map((i) => i.certificateNumber),
+      ...c.items.map((i) => i.serialNumber),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(query);
+  });
+}
+
+export function uniqueConjuntoProducts(conjuntos: LabelConjunto[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of conjuntos) {
+    const p = c.product.trim();
+    if (!p) continue;
+    const key = p.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out.sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
 
 export function labelServiceType(kind: string): string {
   switch (kind) {
