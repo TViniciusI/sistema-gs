@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader, Panel, StatusPill } from "@/components/ui";
+import { CampoOsRdoPanel } from "@/components/campo/campo-os-rdo-panel";
+import { OsAttachForm } from "@/components/campo/os-attach-form";
+import { PageHeader, StatusPill } from "@/components/ui";
 import {
   canFillRdoStatus,
-  formatRdoDate,
   getCampoOrder,
+  listCampoOsDriveFiles,
   parseOsRdos,
+  resolveCampoOsNumber,
 } from "@/lib/campo-data";
 import {
   campoOsStatusLabel,
@@ -27,9 +30,17 @@ export default async function CampoOsHubPage({
 }) {
   const { id } = await params;
   const { saved } = await searchParams;
-  const os = await getCampoOrder(id);
+  const osNumber = await resolveCampoOsNumber(id);
+  const [os, drivePrefetch] = await Promise.all([
+    getCampoOrder(id),
+    osNumber
+      ? listCampoOsDriveFiles(osNumber)
+      : Promise.resolve(null),
+  ]);
   if (!os) notFound();
 
+  const drive =
+    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
   const rdoMeta =
     os.raw.rdo && typeof os.raw.rdo === "object"
       ? (os.raw.rdo as Record<string, unknown>)
@@ -40,6 +51,8 @@ export default async function CampoOsHubPage({
     text(rdoMeta.site) ||
     [rdoMeta.city, rdoMeta.state].filter(Boolean).join("/") ||
     text(rdoMeta.baseName);
+  const defaultMailTo =
+    text(rdoMeta.baseEmail) || text(os.raw.baseEmail) || "";
 
   return (
     <div className="space-y-6">
@@ -67,7 +80,8 @@ export default async function CampoOsHubPage({
 
       {saved ? (
         <div className="rounded-2xl border border-ok/25 bg-ok/5 px-4 py-3 text-sm text-navy">
-          RDO salvo. Você pode imprimir o relatório ou preencher outro dia.
+          RDO salvo. Você pode marcar os dias para imprimir ou enviar por
+          e-mail.
         </div>
       ) : null}
 
@@ -102,12 +116,18 @@ export default async function CampoOsHubPage({
           >
             Imprimir adesivos
           </Link>
-          <Link
-            href={`/os/${os.id}/rdo`}
+          <a
+            href="#anexar"
             className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
           >
-            Ver / imprimir RDO
-          </Link>
+            Anexar arquivos
+          </a>
+          <a
+            href="#rdos"
+            className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
+          >
+            Imprimir / e-mail RDO
+          </a>
           <Link
             href={`/os/${os.id}`}
             className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
@@ -117,54 +137,41 @@ export default async function CampoOsHubPage({
         </div>
       </section>
 
-      <Panel>
-        <h2 className="font-serif text-xl text-navy">RDOs desta OS</h2>
-        <p className="mt-1 text-sm text-navy/55">
-          {rdos.length === 0
-            ? "Ainda não há relatório de serviço. Preencha o primeiro RDO."
-            : `${rdos.length} dia(s) registrado(s).`}
-        </p>
+      <section id="rdos" className="scroll-mt-6 space-y-3">
+        <div>
+          <h2 className="font-serif text-xl text-navy">RDOs desta OS</h2>
+          <p className="mt-1 text-sm text-navy/55">
+            Marque os dias que quer imprimir ou enviar por e-mail.
+          </p>
+        </div>
+        <CampoOsRdoPanel
+          osId={os.id}
+          osNumber={os.number}
+          clientName={os.clientName || text(rdoMeta.client)}
+          canFill={canFill}
+          rdos={rdos}
+          driveFiles={drive.files}
+          folderUrl={drive.folderUrl}
+          defaultMailTo={defaultMailTo}
+        />
+      </section>
 
-        {rdos.length === 0 ? null : (
-          <ul className="mt-4 divide-y divide-navy/8">
-            {rdos.map((rdo, index) => (
-              <li
-                key={rdo.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div>
-                  <p className="font-medium text-navy">
-                    Dia {index + 1}
-                    {rdo.date ? ` · ${formatRdoDate(rdo.date)}` : ""}
-                  </p>
-                  <p className="text-sm text-navy/55">
-                    {rdo.responsibleName || "Sem responsável"}
-                    {rdo.clockIn || rdo.clockOut
-                      ? ` · ${rdo.clockIn || "—"}–${rdo.clockOut || "—"}`
-                      : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {canFill ? (
-                    <Link
-                      href={`/campo/os/${os.id}/rdo?rdo=${encodeURIComponent(rdo.id)}`}
-                      className="rounded-xl border border-navy/15 px-3 py-2 text-sm font-medium text-navy hover:bg-paper"
-                    >
-                      Editar
-                    </Link>
-                  ) : null}
-                  <Link
-                    href={`/os/${os.id}/rdo?rdo=${encodeURIComponent(rdo.id)}`}
-                    className="rounded-xl bg-navy px-3 py-2 text-sm font-semibold text-brass hover:bg-navy-2"
-                  >
-                    Imprimir
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      <section id="anexar" className="scroll-mt-6">
+        <OsAttachForm osId={os.id} />
+        {drive.folderUrl ? (
+          <p className="mt-3 text-sm text-navy/55">
+            Pasta da OS:{" "}
+            <a
+              href={drive.folderUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-navy underline"
+            >
+              abrir no Drive ↗
+            </a>
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 }

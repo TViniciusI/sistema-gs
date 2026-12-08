@@ -180,6 +180,8 @@ export {
   rdoWorkedMinutes,
 } from "./work-hours";
 export { sendCampoOsMail } from "./mail";
+export { saveCampoOsFolderFiles } from "./os-folder";
+export type { OsFolderFileInput } from "./os-folder";
 export { pendingCatalogFromOrders } from "./catalog-review";
 export type { PendingCatalogItem } from "./catalog-review";
 export { loadOsCatalogCheck, rawOsSlots, slotJobResolver } from "./os-catalog";
