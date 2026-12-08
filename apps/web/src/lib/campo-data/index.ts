@@ -18,7 +18,18 @@ export {
   getCampoOrder,
   resolveCampoOsNumber,
   saveCampoOrder,
+  saveCampoRdo,
 } from "./orders";
+export {
+  canFillRdoStatus,
+  dateInputToIso,
+  isoToDateInput,
+  isTechOpenStatus,
+  osTeamNames,
+  todayIsoDateSp,
+  toTechOsLite,
+} from "./tech-area";
+export type { TechOsLite } from "./tech-area";
 export {
   isExcludedFromTechLoad,
   isFieldTechnicianUser,

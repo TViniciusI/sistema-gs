@@ -5,7 +5,6 @@ import { PrintToolbar } from "@/components/os/print-toolbar";
 import { RdoServiceReport } from "@/components/os/rdo-service-report";
 import { PageHeader } from "@/components/ui";
 import {
-  campoAppUrl,
   findDriveRdoForDate,
   getCampoOrder,
   listCampoOsDriveFiles,
@@ -61,14 +60,12 @@ export default async function OsRdoPage({
               >
                 Documentos
               </Link>
-              <a
-                href={campoAppUrl()}
-                target="_blank"
-                rel="noreferrer"
+              <Link
+                href={`/campo/os/${os.id}/rdo`}
                 className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
               >
-                Preencher no Campo ↗
-              </a>
+                Preencher RDO
+              </Link>
             </div>
           }
         />

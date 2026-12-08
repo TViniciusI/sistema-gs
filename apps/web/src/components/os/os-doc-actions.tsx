@@ -74,8 +74,14 @@ export function OsDocActions({
   }
 
   actions.push({
+    href: `/campo/os/${osId}`,
+    label: "Área do técnico",
+    tone: "ghost",
+  });
+
+  actions.push({
     href: campoUrl,
-    label: "Área do técnico (GS Campo)",
+    label: "Abrir PWA GS Campo ↗",
     tone: "ghost",
     external: true,
   });
