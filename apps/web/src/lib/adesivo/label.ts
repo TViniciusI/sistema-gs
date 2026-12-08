@@ -185,3 +185,27 @@ export function resolveLabelDate(
 export function qrImageUrl(data: string, px = 240): string {
   return `https://api.qrserver.com/v1/create-qr-code/?size=${px}x${px}&margin=0&ecc=M&data=${encodeURIComponent(data)}`;
 }
+
+/** Link público do QR — espelho de `publicCertUrl`, sem imports de server. */
+export function labelPublicCertUrl(input: {
+  number?: string;
+  jobId?: string;
+  osId?: string;
+  campoBase?: string;
+}): string {
+  const base =
+    input.campoBase?.replace(/\/$/, "") ||
+    (typeof process !== "undefined"
+      ? process.env.NEXT_PUBLIC_CAMPO_URL?.trim()
+      : "") ||
+    "https://gs-campo.netlify.app";
+  const params = new URLSearchParams();
+  const number = String(input.number || "").trim();
+  const jobId = String(input.jobId || "").trim();
+  const osId = String(input.osId || "").trim();
+  if (number) params.set("n", number);
+  if (jobId) params.set("id", jobId);
+  if (osId) params.set("os", osId);
+  if (!jobId && !(number && osId)) return `${base}/c`;
+  return `${base}/c?${params.toString()}`;
+}

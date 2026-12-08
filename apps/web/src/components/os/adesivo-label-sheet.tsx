@@ -1,12 +1,12 @@
 import {
   labelCertificateValue,
+  labelPublicCertUrl,
   labelServiceTypeForItems,
   qrImageUrl,
   resolveLabelDate,
   type LabelCertItem,
   type LabelSize,
 } from "@/lib/adesivo/label";
-import { publicCertUrl } from "@/lib/campo-data/os-docs";
 
 const LABEL_CSS = `
 .ad-print-root{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 0}
@@ -52,7 +52,7 @@ export function AdesivoLabelSheet({
           items.map((i) => i.serialNumber.trim()).find(Boolean) || "—";
         const date = resolveLabelDate(primary, dateOverride) || "—";
         const service = labelServiceTypeForItems(items);
-        const qrUrl = publicCertUrl({
+        const qrUrl = labelPublicCertUrl({
           number: primary.certificateNumber,
           jobId: primary.jobId,
           osId: primary.osId,
