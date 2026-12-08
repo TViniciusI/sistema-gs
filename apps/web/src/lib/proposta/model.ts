@@ -5,6 +5,13 @@ export type ConnectionsMode = "both" | "withoutTechnician" | "withTechnician";
 /** Assinatura no PDF da proposta. */
 export type ProposalSignatureMode = "line" | "electronic" | "digital";
 
+/** Situação comercial da proposta (lista / abas do escritório). */
+export type ProposalStatus =
+  | "rascunho"
+  | "emitida"
+  | "aprovada"
+  | "cancelada";
+
 export type ProposalService = {
   id: ServiceId;
   title: string;
@@ -76,6 +83,10 @@ export type ProposalDraft = {
    * - `digital`: reserva espaço para ICP-Brasil
    */
   signatureMode: ProposalSignatureMode;
+  /** rascunho → emitida (PDF) → aprovada / cancelada */
+  status: ProposalStatus;
+  /** ISO datetime da última gravação no navegador. */
+  updatedAt: string;
 };
 
 export const SERVICE_IDS = [
@@ -105,6 +116,13 @@ export const SIGNATURE_MODE_LABELS: Record<ProposalSignatureMode, string> = {
   line: "Somente nome (sem carimbo)",
   electronic: "Assinatura eletrônica",
   digital: "Espaço para assinatura digital (ICP-Brasil)",
+};
+
+export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = {
+  rascunho: "Rascunho",
+  emitida: "Emitida",
+  aprovada: "Aprovada",
+  cancelada: "Cancelada",
 };
 
 /** Rascunhos antigos sem o campo saem com carimbo eletrônico. */

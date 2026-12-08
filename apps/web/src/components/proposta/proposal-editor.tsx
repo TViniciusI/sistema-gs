@@ -13,13 +13,12 @@ import {
 import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
 import {
   CONNECTIONS_LABELS,
+  PROPOSAL_STATUS_LABELS,
   SERVICE_MODE_LABELS,
   SIGNATURE_MODE_LABELS,
-  addDaysIso,
   formatBrl,
   hasPrices,
   itemTotal,
-  normalizeSignatureMode,
   proposalSubtotal,
   proposalTotal,
   serviceText,
@@ -28,13 +27,17 @@ import {
   type ProposalDraft,
   type ProposalItem,
   type ProposalSignatureMode,
+  type ProposalStatus,
   type ProposalSystemRow,
   type ServiceMode,
 } from "@/lib/proposta/model";
 import { AD_HOC_CLIENT_ID, type ProposalSeed } from "@/lib/proposta/seed";
+import {
+  loadProposalDraft,
+  removeProposalDraft,
+  saveProposalDraft,
+} from "@/lib/proposta/storage";
 import { ProposalDocument } from "./proposal-document";
-
-const STORAGE_PREFIX = "gs-proposta:v2:";
 
 const inputClass =
   "w-full rounded-xl border border-navy/10 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-brass";
@@ -151,31 +154,6 @@ function SmallButton({
   );
 }
 
-function loadSaved(clientId: string, today: string): ProposalDraft | null {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + clientId);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ProposalDraft>;
-    if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
-      return null;
-    }
-    const saved = parsed as ProposalDraft;
-    const validUntil =
-      saved.validUntil && saved.validUntil >= today
-        ? saved.validUntil
-        : addDaysIso(today, 14);
-    return {
-      ...saved,
-      signatureMode: normalizeSignatureMode(saved.signatureMode),
-      // Sempre abre com a data do dia; o campo continua editável.
-      issueDate: today,
-      validUntil,
-    };
-  } catch {
-    return null;
-  }
-}
-
 type Tab = "dados" | "previa";
 
 const subscribeNothing = () => () => {};
@@ -199,7 +177,7 @@ export function ProposalEditor({ seed }: { seed: ProposalSeed }) {
 
 function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   const router = useRouter();
-  const [saved] = useState(() => loadSaved(seed.clientId, seed.today));
+  const [saved] = useState(() => loadProposalDraft(seed.clientId, seed.today));
   const [draft, setDraft] = useState<ProposalDraft>(
     () => saved ?? draftFromSeed(seed),
   );
@@ -207,15 +185,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   const [tab, setTab] = useState<Tab>("dados");
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_PREFIX + seed.clientId,
-        JSON.stringify(draft),
-      );
-    } catch {
-      /* armazenamento cheio ou bloqueado: a proposta continua na tela */
-    }
-  }, [draft, seed.clientId]);
+    saveProposalDraft(draft);
+  }, [draft]);
 
   const patch = (changes: Partial<ProposalDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
@@ -287,9 +258,20 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     ) {
       return;
     }
-    window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
+    removeProposalDraft(seed.clientId);
     setDraft(draftFromSeed(seed));
     setRestored(false);
+  };
+
+  const applyStatus = (status: ProposalStatus) => {
+    const next: ProposalDraft = {
+      ...draft,
+      status,
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(next);
+    saveProposalDraft(next);
+    return next;
   };
 
   const approve = () => {
@@ -300,6 +282,7 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     ) {
       return;
     }
+    applyStatus("aprovada");
     const query = new URLSearchParams({
       proposta: draft.number,
       ...(seed.clientId === AD_HOC_CLIENT_ID
@@ -309,7 +292,15 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     router.push(`/os/nova?${query.toString()}`);
   };
 
+  const cancelProposal = () => {
+    if (!window.confirm("Marcar esta proposta como cancelada?")) return;
+    applyStatus("cancelada");
+  };
+
   const print = () => {
+    if (draft.status === "rascunho" || !draft.status) {
+      applyStatus("emitida");
+    }
     window.print();
   };
 
@@ -326,6 +317,11 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
           <SmallButton onClick={resetFromClient}>
             Refazer com dados do cliente
           </SmallButton>
+          {draft.status !== "cancelada" ? (
+            <SmallButton tone="danger" onClick={cancelProposal}>
+              Cancelar proposta
+            </SmallButton>
+          ) : null}
           <button
             type="button"
             onClick={print}
@@ -339,7 +335,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-white px-4 py-3">
         <div>
           <p className="text-sm font-semibold text-navy">
-            Aprovação do cliente
+            Situação ·{" "}
+            {PROPOSAL_STATUS_LABELS[draft.status || "rascunho"]}
           </p>
           <p className="text-xs text-navy/55">
             Envie a proposta ao cliente. Só depois da aprovação gere a OS, já
@@ -349,7 +346,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
         <button
           type="button"
           onClick={approve}
-          className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+          disabled={draft.status === "cancelada"}
+          className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Cliente aprovou — gerar OS
         </button>
