@@ -50,9 +50,12 @@ const _volumetricMethod =
 
 const _temperatureMethod =
     'A calibração dos sensores de temperatura dos 36 PT100 do sistema de '
-    'carregamento, será realizada com a utilização de um forno de calibração '
-    'do tipo Bloco; Será realizada a calibração das malhas de temperatura '
-    'dos 36 PT100;';
+    'carregamento será realizada com a utilização de um forno de calibração '
+    'do tipo Bloco;';
+
+const _temperatureMeshMethod =
+    'A calibração das malhas de temperatura dos 36 PT100 do sistema de '
+    'carregamento será realizada com a utilização de gerador de sinais;';
 
 const _densityMethod =
     'A Calibração da densidade do medidor instalado no sistema de carregamento '
@@ -72,6 +75,11 @@ const _criteriaDensity =
 const _criteriaTemperature =
     'O erro máximo admissível na calibração de um sensor PT100 segue os '
     'limites de tolerância definidos pela norma internacional IEC 60751, '
+    'Classe B de até 0,30ºC.';
+
+const _criteriaTemperatureMesh =
+    'O erro máximo admissível na calibração da malha de temperatura segue '
+    'os limites de tolerância do sistema e da norma internacional IEC 60751, '
     'Classe B de até 0,30ºC.';
 
 const _clientTruck =
@@ -320,6 +328,10 @@ List<pw.Widget> _clientAndScopePage() {
     gsSubheading('2. Metodologia de Execução'),
     gsStatementBlock('Calibração Volumétrica', _volumetricMethod),
     gsStatementBlock('Calibração de Temperatura – PT100', _temperatureMethod),
+    gsStatementBlock(
+      'Calibração de Malha de Temperatura',
+      _temperatureMeshMethod,
+    ),
     gsStatementBlock('Calibração de Densidade', _densityMethod),
   ];
 }
@@ -363,8 +375,12 @@ List<pw.Widget> _additionalPage() {
     gsStatementBlock('Calibração Volumétrica', _criteriaVolumetric),
     gsStatementBlock('Calibração de Densidade', _criteriaDensity),
     gsStatementBlock(
-      'Calibração de Temperatura / Malha de Temperatura',
+      'Calibração de Temperatura – PT100',
       _criteriaTemperature,
+    ),
+    gsStatementBlock(
+      'Calibração de Malha de Temperatura',
+      _criteriaTemperatureMesh,
     ),
     gsSectionTitle('Responsabilidades'),
     gsStatementBlock('Responsabilidade do cliente', _clientTruck),

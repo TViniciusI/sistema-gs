@@ -17,6 +17,7 @@ import {
   formatBrl,
   hasPrices,
   itemTotal,
+  normalizeProposalServices,
   proposalSubtotal,
   proposalTotal,
   serviceText,
@@ -155,7 +156,18 @@ function loadSaved(clientId: string): ProposalDraft | null {
     if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
       return null;
     }
-    return parsed as ProposalDraft;
+    const draft = parsed as ProposalDraft;
+    const counts = draft.counts || {
+      meters: 0,
+      pt100: 0,
+      meshes: 0,
+      densimeters: 0,
+    };
+    return {
+      ...draft,
+      counts,
+      services: normalizeProposalServices(draft.services, counts),
+    };
   } catch {
     return null;
   }

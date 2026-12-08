@@ -354,8 +354,10 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
 function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
   const hasVolumetric = hasService(draft, "volumetric");
   const hasDensity = hasService(draft, "density");
-  const hasTemperature =
+  const hasPt100 =
     hasService(draft, "temperature") || hasService(draft, "meterTemperature");
+  const hasMesh = hasService(draft, "temperatureMesh");
+  const hasTemperature = hasPt100 || hasMesh;
   const notes = draft.notes.trim();
   const truck = draft.truckResponsibility.trim();
   const showWithout = draft.connections !== "withTechnician";
@@ -367,9 +369,14 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
       "Certificado volumétrico rastreado dos medidores, com a utilização do Master Meter da GS SOLUÇÕES;",
     );
   }
-  if (hasTemperature) {
+  if (hasPt100) {
     instruments.push(
-      "Certificado rastreado das calibrações dos sensores de temperatura e malhas;",
+      "Certificado rastreado das calibrações dos sensores de temperatura (PT100);",
+    );
+  }
+  if (hasMesh) {
+    instruments.push(
+      "Certificado rastreado das calibrações das malhas de temperatura;",
     );
   }
   if (hasDensity) {
@@ -380,9 +387,14 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
   }
 
   const standards = ["Certificado acreditado dos padrões a serem utilizados;"];
-  if (hasTemperature) {
+  if (hasPt100) {
     standards.push(
-      "Certificado rastreado do gerador de sinais e do bloco seco a serem utilizados na calibração dos PT100 e da malha de temperatura;",
+      "Certificado rastreado do bloco seco a ser utilizado na calibração dos PT100;",
+    );
+  }
+  if (hasMesh) {
+    standards.push(
+      "Certificado rastreado do gerador de sinais a ser utilizado na calibração da malha de temperatura;",
     );
   }
 
@@ -393,8 +405,13 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
     );
   }
   if (hasTemperature || hasDensity) {
+    const parts = [
+      hasPt100 ? "temperatura (PT100)" : null,
+      hasMesh ? "malha de temperatura" : null,
+      hasDensity ? "densidade" : null,
+    ].filter(Boolean);
     norms.push(
-      "Serviço de calibração de temperatura, malha e densidade com base na norma internacional IEC 60751;",
+      `Serviço de calibração de ${parts.join(", ")} com base na norma internacional IEC 60751;`,
     );
   }
 
@@ -424,10 +441,16 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
               text={ACCEPTANCE_CRITERIA.density}
             />
           ) : null}
-          {hasTemperature ? (
+          {hasPt100 ? (
             <Statement
-              title="Calibração de Temperatura / Malha de Temperatura"
+              title="Calibração de Temperatura – PT100"
               text={ACCEPTANCE_CRITERIA.temperature}
+            />
+          ) : null}
+          {hasMesh ? (
+            <Statement
+              title="Calibração de Malha de Temperatura"
+              text={ACCEPTANCE_CRITERIA.temperatureMesh}
             />
           ) : null}
         </>

@@ -73,6 +73,7 @@ export const SERVICE_IDS = [
   "config",
   "volumetric",
   "temperature",
+  "temperatureMesh",
   "density",
   "meterTemperature",
 ] as const;
@@ -103,6 +104,8 @@ export const ACCEPTANCE_CRITERIA = {
     "O erro máximo admissível na calibração da densidade para medidores Coriolis é de até 1,0 kg/m³;",
   temperature:
     "O erro máximo admissível na calibração de um sensor PT100 segue os limites de tolerância definidos pela norma internacional IEC 60751, Classe B de até 0,30ºC.",
+  temperatureMesh:
+    "O erro máximo admissível na calibração da malha de temperatura segue os limites de tolerância do sistema e da norma internacional IEC 60751, Classe B de até 0,30ºC.",
 } as const;
 
 export const GS_COMPANY = {
@@ -182,7 +185,9 @@ export function serviceTitle(id: ServiceId): string {
     case "volumetric":
       return "Calibração Volumétrica";
     case "temperature":
-      return "Calibração de Temperatura – PT100 e Malha";
+      return "Calibração de Temperatura – PT100";
+    case "temperatureMesh":
+      return "Calibração de Malha de Temperatura";
     case "density":
       return "Calibração de Densidade";
     case "meterTemperature":
@@ -223,12 +228,77 @@ export function serviceText(id: ServiceId, counts: ProposalCounts): string {
     case "volumetric":
       return `A calibração ${meters} do sistema será realizada utilizando o método de comparação com o Master Meter fornecido pela GS SOLUÇÕES;`;
     case "temperature":
-      return `A calibração dos sensores de temperatura ${pt100} do sistema será realizada com a utilização de um forno de calibração do tipo Bloco; será realizada a calibração ${mesh};`;
+      return `A calibração dos sensores de temperatura ${pt100} do sistema será realizada com a utilização de um forno de calibração do tipo Bloco;`;
+    case "temperatureMesh":
+      return `A calibração ${mesh} do sistema será realizada com a utilização de gerador de sinais;`;
     case "density":
       return `A calibração da densidade ${density} do sistema (Medidor Coriolis) será realizada com o método de comparação com o Master Meter fornecido pela GS SOLUÇÕES;`;
     case "meterTemperature":
       return `A calibração dos sensores de temperatura ${meters} do sistema será realizada com a utilização do Master Meter e Bloco;`;
   }
+}
+
+function asServiceMode(value: unknown): ServiceMode {
+  return value === "included" || value === "optional" || value === "off"
+    ? value
+    : "off";
+}
+
+/** Rascunhos antigos tinham um único serviço "temperature" = PT100 + malha. */
+export function normalizeProposalServices(
+  services: ProposalService[] | undefined,
+  counts: ProposalCounts,
+): ProposalService[] {
+  const raw = Array.isArray(services) ? services : [];
+  const byId = new Map<string, ProposalService>();
+  for (const service of raw) {
+    if (!service || typeof service.id !== "string") continue;
+    byId.set(service.id, service);
+  }
+
+  const legacy = byId.get("temperature");
+  const missingMesh = !byId.has("temperatureMesh");
+  const lookedCombined =
+    Boolean(legacy) &&
+    missingMesh &&
+    typeof legacy?.title === "string" &&
+    /malha/i.test(legacy.title);
+
+  if (lookedCombined && legacy) {
+    const mode = asServiceMode(legacy.mode);
+    byId.set("temperature", {
+      id: "temperature",
+      title: serviceTitle("temperature"),
+      text: serviceText("temperature", counts),
+      mode: counts.pt100 > 0 ? mode : "off",
+    });
+    byId.set("temperatureMesh", {
+      id: "temperatureMesh",
+      title: serviceTitle("temperatureMesh"),
+      text: serviceText("temperatureMesh", counts),
+      mode: counts.meshes > 0 ? mode : "off",
+    });
+  }
+
+  return SERVICE_IDS.map((id) => {
+    const existing = byId.get(id);
+    if (!existing) {
+      return {
+        id,
+        title: serviceTitle(id),
+        text: serviceText(id, counts),
+        mode: "off" as ServiceMode,
+      };
+    }
+    const title = existing.title?.trim() || "";
+    return {
+      id,
+      title:
+        title && !/PT100 e Malha/i.test(title) ? title : serviceTitle(id),
+      text: existing.text?.trim() || serviceText(id, counts),
+      mode: asServiceMode(existing.mode),
+    };
+  });
 }
 
 export function hasService(

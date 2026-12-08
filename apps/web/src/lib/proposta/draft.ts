@@ -65,7 +65,9 @@ function defaultMode(id: ServiceId, counts: ProposalCounts): ServiceMode {
     case "volumetric":
       return counts.meters > 0 || empty ? "included" : "off";
     case "temperature":
-      return counts.pt100 > 0 || counts.meshes > 0 ? "included" : "off";
+      return counts.pt100 > 0 ? "included" : "off";
+    case "temperatureMesh":
+      return counts.meshes > 0 ? "included" : "off";
     case "density":
       return counts.densimeters > 0 ? "included" : "off";
     default:
@@ -81,9 +83,8 @@ function defaultScope(
 ): string {
   const parts: string[] = [];
   if (counts.meters > 0) parts.push("calibração volumétrica");
-  if (counts.pt100 > 0 || counts.meshes > 0) {
-    parts.push("calibração de temperatura");
-  }
+  if (counts.pt100 > 0) parts.push("calibração de PT100");
+  if (counts.meshes > 0) parts.push("calibração de malha de temperatura");
   if (counts.densimeters > 0) parts.push("calibração de densidade");
   const what =
     parts.length === 0
@@ -122,12 +123,17 @@ function defaultItems(counts: ProposalCounts): ProposalItem[] {
       ),
     );
   }
-  if (counts.pt100 > 0 || counts.meshes > 0) {
+  if (counts.pt100 > 0) {
+    items.push(
+      item("Calibração de PT100", "UN.", String(counts.pt100)),
+    );
+  }
+  if (counts.meshes > 0) {
     items.push(
       item(
-        "Calibração do PT100 e Malha de Temperatura",
+        "Calibração de Malha de Temperatura",
         "UN.",
-        String(counts.pt100 > 0 ? counts.pt100 : counts.meshes),
+        String(counts.meshes),
       ),
     );
   }
