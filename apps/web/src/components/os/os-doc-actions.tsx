@@ -49,6 +49,13 @@ export function OsDocActions({
       disabled: !hasSlots,
     },
     {
+      href: `/os/${osId}/adesivos`,
+      label: "Imprimir adesivos",
+      tone: "ghost",
+      disabled: !hasSlots,
+      hint: hasSlots ? undefined : "Sem slots de calibração nesta OS",
+    },
+    {
       href: `/os/${osId}/rdo`,
       label: "Ver / imprimir RDO",
       tone: "ghost",
@@ -67,8 +74,14 @@ export function OsDocActions({
   }
 
   actions.push({
+    href: `/campo/os/${osId}`,
+    label: "Área do técnico",
+    tone: "ghost",
+  });
+
+  actions.push({
     href: campoUrl,
-    label: "Abrir no GS Campo",
+    label: "Abrir PWA GS Campo ↗",
     tone: "ghost",
     external: true,
   });

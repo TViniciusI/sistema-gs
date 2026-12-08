@@ -1,30 +1,38 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { AccessGate } from "@/components/access-gate";
 import { PageFade } from "@/components/page-fade";
 import { APP_NAV_HREFS, Sidebar } from "@/components/sidebar";
 import { Icons } from "@/components/icons";
+import type { AccessProfile } from "@/lib/campo-data/staff-modules";
 
 export function AppShell({
   name,
   role,
+  access,
   source,
   children,
 }: {
   name: string;
   role: string;
+  access: AccessProfile;
   source?: "campo" | "demo" | "supabase";
   children: ReactNode;
 }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  const allowedHrefs = useMemo(
+    () => APP_NAV_HREFS,
+    [],
+  );
 
   useEffect(() => {
-    APP_NAV_HREFS.forEach((href) => {
+    allowedHrefs.forEach((href) => {
       void router.prefetch(href);
     });
-  }, [router]);
+  }, [router, allowedHrefs]);
 
   const banner =
     source === "campo"
@@ -38,6 +46,7 @@ export function AppShell({
       <Sidebar
         name={name}
         role={role}
+        access={access}
         collapsed={collapsed}
         onToggle={() => setCollapsed((value) => !value)}
       />
@@ -66,7 +75,9 @@ export function AppShell({
           </p>
         </div>
         <main className="flex-1 px-5 py-7 md:px-8 md:py-8">
-          <PageFade>{children}</PageFade>
+          <AccessGate access={access}>
+            <PageFade>{children}</PageFade>
+          </AccessGate>
         </main>
       </div>
     </div>
