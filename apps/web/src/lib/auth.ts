@@ -21,6 +21,8 @@ export type Profile = {
   phone?: string;
   permissions?: string;
   cargo?: string;
+  /** Papel bruto da planilha (`tecnico` / `admin` / `ambos` / `dev`). */
+  campo_role?: string;
   /** Rótulo amigável do papel (planilha / shell) */
   role_label?: string;
   source?: "campo" | "demo" | "supabase";
@@ -41,6 +43,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
       phone: campo.phone,
       permissions: campo.permissions,
       cargo: campo.cargo,
+      campo_role: campo.campoRole,
       role_label: campoRoleLabel(campo.campoRole, campo.role),
       source: "campo",
     };

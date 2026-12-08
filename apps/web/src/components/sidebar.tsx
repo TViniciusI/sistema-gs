@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation";
 import { logout } from "@/app/login/actions";
 import { BrandLogo } from "@/components/brand";
 import { Icons } from "@/components/icons";
+import {
+  canAccessPath,
+  type AccessProfile,
+} from "@/lib/campo-data/staff-modules";
 import { sistemaVersionLabel } from "@/lib/sistema-version";
 
 const GROUPS = [
@@ -56,16 +60,22 @@ export const APP_NAV_HREFS = [
 export function Sidebar({
   name,
   role,
+  access,
   collapsed,
   onToggle,
 }: {
   name: string;
   role: string;
+  access: AccessProfile;
   collapsed: boolean;
   onToggle: () => void;
 }) {
   const pathname = usePathname();
   const initial = name.trim().charAt(0).toUpperCase() || "G";
+  const groups = GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canAccessPath(access, item.href)),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <aside
@@ -94,7 +104,7 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-4">
-        {GROUPS.map((group) => (
+        {groups.map((group) => (
           <div key={group.label} className="mb-5">
             {!collapsed ? (
               <p className="mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-brass/80">

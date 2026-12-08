@@ -62,7 +62,12 @@ function Panel({
   );
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ denied?: string }>;
+}) {
+  const { denied } = await searchParams;
   const [
     profile,
     orders,
@@ -143,6 +148,12 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {denied ? (
+        <div className="rounded-2xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-navy">
+          Sem permissão para a área pedida. Libere o módulo em Funcionários →
+          Permissões no app e no sistema.
+        </div>
+      ) : null}
       <section className="relative overflow-hidden rounded-3xl border border-navy/10 bg-navy px-6 py-6 text-paper shadow-[0_20px_50px_rgba(12,31,51,0.18)] md:px-8 md:py-7">
         <div
           aria-hidden

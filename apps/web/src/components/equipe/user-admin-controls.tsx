@@ -72,7 +72,9 @@ export function UserAdminControls({
         return;
       }
       if (patch.permissions != null) {
-        setOk("Permissões salvas. Peça para sair e entrar de novo no app.");
+        setOk(
+          "Permissões salvas no app e no sistema. Peça para sair e entrar de novo.",
+        );
       }
       router.refresh();
     });
@@ -134,9 +136,12 @@ export function UserAdminControls({
 
       <div className="rounded-xl border border-navy/10 bg-paper/50 p-2.5">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-brass">
-          Permissões no app
+          Permissões no app e no sistema
         </p>
         <p className="mt-1 text-[11px] text-navy/55">{selectedSummary}</p>
+        <p className="mt-1 text-[11px] text-navy/45">
+          Vale no GS Campo e no escritório web (menu e telas).
+        </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -172,7 +177,7 @@ export function UserAdminControls({
         {!general ? (
           <div className="mt-2.5 space-y-1.5">
             <p className="text-[11px] text-navy/50">
-              Marque os módulos liberados (igual ao app):
+              Marque os módulos liberados no app e no sistema:
             </p>
             <div className="flex flex-wrap gap-1.5">
               {STAFF_MODULES.map((mod) => {

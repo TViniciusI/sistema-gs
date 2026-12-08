@@ -3,6 +3,6 @@
  * Suba o patch/build a cada deploy de produção do site.
  */
 export const SISTEMA_VERSION = "1.1.0";
-export const SISTEMA_BUILD = 15;
+export const SISTEMA_BUILD = 16;
 
 export const sistemaVersionLabel = `${SISTEMA_VERSION}+${SISTEMA_BUILD}`;
