@@ -60,6 +60,8 @@ export type CampoUser = {
   permissions: string;
   cargo: string;
   funcao: string;
+  /** JSON da carga horária (mesma coluna `jornada` do app). */
+  jornada: string;
 };
 
 export type CampoDriveStatus = {

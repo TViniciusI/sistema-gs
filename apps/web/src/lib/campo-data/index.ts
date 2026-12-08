@@ -60,6 +60,7 @@ export {
   listCampoUsers,
   setCampoUserActive,
   setCampoUserCargo,
+  setCampoUserJornada,
   setCampoUserPermissions,
   setCampoUserRole,
   updateCampoProfile,
