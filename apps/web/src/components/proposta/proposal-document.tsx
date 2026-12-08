@@ -221,11 +221,11 @@ function CompanySection() {
         </div>
         <p className="pp-para">{GS_ABOUT}</p>
       </div>
-      <Title>Objetivo</Title>
+      <Title>Valores</Title>
       <GoldList items={GS_OBJECTIVES} />
       <Statement title="Missão" text={GS_MISSION} />
       <Statement title="Visão" text={GS_VISION} />
-      <Statement title="Política de Qualidade" text={GS_QUALITY_POLICY} />
+      <Statement title="Compromisso" text={GS_QUALITY_POLICY} />
     </>
   );
 }
