@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OsDrivePanel } from "@/components/os/os-drive-panel";
-import { PrintToolbar } from "@/components/os/print-toolbar";
+import { RdoSelectControls } from "@/components/os/rdo-print-board";
 import { RdoServiceReport } from "@/components/os/rdo-service-report";
 import { PageHeader } from "@/components/ui";
 import {
-  campoAppUrl,
   findDriveRdoForDate,
   getCampoOrder,
   listCampoOsDriveFiles,
@@ -16,15 +15,19 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function text(value: unknown) {
+  return String(value ?? "").trim();
+}
+
 export default async function OsRdoPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ rdo?: string }>;
+  searchParams: Promise<{ rdo?: string; rdos?: string }>;
 }) {
   const { id } = await params;
-  const { rdo: rdoFilter } = await searchParams;
+  const { rdo: rdoFilter, rdos: rdosFilter } = await searchParams;
   const osNumber = await resolveCampoOsNumber(id);
   const [os, drivePrefetch] = await Promise.all([
     getCampoOrder(id),
@@ -38,13 +41,30 @@ export default async function OsRdoPage({
   const rdos = parseOsRdos(os);
   const drive =
     drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
-  const selected =
-    (rdoFilter
-      ? rdos.find((r) => r.id === rdoFilter)
-      : null) || rdos[0] || null;
-  const selectedPdf = selected
-    ? findDriveRdoForDate(drive.files, selected.date)
-    : null;
+
+  const fromList = String(rdosFilter || "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const selectedIds =
+    fromList.length > 0
+      ? fromList.filter((idValue) => rdos.some((r) => r.id === idValue))
+      : rdoFilter && rdos.some((r) => r.id === rdoFilter)
+        ? [rdoFilter]
+        : rdos.map((r) => r.id);
+
+  const selectedList = rdos.filter((r) => selectedIds.includes(r.id));
+  const selectedPdf =
+    selectedList.length === 1
+      ? findDriveRdoForDate(drive.files, selectedList[0].date)
+      : null;
+
+  const rdoMeta =
+    os.raw.rdo && typeof os.raw.rdo === "object"
+      ? (os.raw.rdo as Record<string, unknown>)
+      : {};
+  const defaultMailTo =
+    text(rdoMeta.baseEmail) || text(os.raw.baseEmail) || "";
 
   return (
     <div className="space-y-6">
@@ -52,95 +72,63 @@ export default async function OsRdoPage({
         <PageHeader
           eyebrow="Campo"
           title={`RDO · OS GS ${os.number}`}
-          description="Relatório de Serviço no mesmo formato do GS Campo. Imprima ou salve em PDF."
+          description="Selecione quais dias imprimir ou enviar por e-mail. Só os marcados entram na impressão."
           action={
             <div className="flex flex-wrap gap-2">
               <Link
-                href={`/os/${os.id}/documentos`}
+                href={`/campo/os/${os.id}`}
                 className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
               >
-                Documentos
+                Área do técnico
               </Link>
-              <a
-                href={campoAppUrl()}
-                target="_blank"
-                rel="noreferrer"
+              <Link
+                href={`/campo/os/${os.id}/rdo`}
                 className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
               >
-                Preencher no Campo ↗
-              </a>
+                Preencher RDO
+              </Link>
             </div>
           }
         />
       </div>
 
-      {rdos.length > 1 ? (
-        <div className="no-print flex flex-wrap gap-2">
-          {rdos.map((rdo, index) => {
-            const active = selected?.id === rdo.id;
-            return (
-              <Link
-                key={rdo.id}
-                href={`/os/${os.id}/rdo?rdo=${encodeURIComponent(rdo.id)}`}
-                className={[
-                  "rounded-xl px-3 py-2 text-sm font-medium transition",
-                  active
-                    ? "bg-navy text-paper"
-                    : "border border-navy/15 bg-white text-navy hover:border-brass/40",
-                ].join(" ")}
-              >
-                Dia {index + 1}
-                {rdo.date
-                  ? ` · ${new Date(rdo.date).toLocaleDateString("pt-BR")}`
-                  : ""}
-              </Link>
-            );
-          })}
-        </div>
-      ) : null}
-
       <div className="no-print">
         <OsDrivePanel listing={drive} focus="rdo" />
       </div>
 
-      <PrintToolbar
-        title={
-          selected
-            ? `Relatório de Serviço · OS ${os.number}`
-            : `RDO · OS GS ${os.number}`
-        }
-        extra={
-          selectedPdf ? (
-            <a
-              href={selectedPdf.url}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl border border-navy/15 bg-paper px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/40"
-            >
-              PDF oficial do dia ↗
-            </a>
-          ) : null
-        }
+      <RdoSelectControls
+        osId={os.id}
+        osNumber={os.number}
+        clientName={os.clientName || text(rdoMeta.client)}
+        rdos={rdos.map((r) => ({ id: r.id, date: r.date }))}
+        selectedIds={selectedIds}
+        driveFiles={drive.files}
+        folderUrl={drive.folderUrl}
+        defaultMailTo={defaultMailTo}
+        fillHref={`/campo/os/${os.id}/rdo`}
+        selectedPdfUrl={selectedPdf?.url}
       />
 
-      {rdos.length === 0 || !selected ? (
-        <p className="rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
-          Ainda não há RDO nesta OS. Preencha e assine no GS Campo.
+      {selectedList.length === 0 ? (
+        <p className="no-print rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-12 text-center text-sm text-muted">
+          Marque ao menos um RDO para visualizar e imprimir.
         </p>
       ) : (
         <div className="space-y-8 print:space-y-0">
-          {/* Na tela: o selecionado; na impressão: todos os dias, um por página */}
-          <div className="print:hidden">
-            <RdoServiceReport
-              osNumber={os.number}
-              technicianName={os.technicianName}
-              meta={meta}
-              entry={selected}
-            />
+          <div className="print:hidden space-y-8">
+            {selectedList.map((entry) => (
+              <RdoServiceReport
+                key={`screen-${entry.id}`}
+                osNumber={os.number}
+                technicianName={os.technicianName}
+                meta={meta}
+                entry={entry}
+              />
+            ))}
           </div>
           <div className="hidden print:block">
-            {rdos.map((entry) => (
-              <div key={entry.id} className="rdo-print-page">
+            {selectedList.map((entry) => (
+              <div key={`print-${entry.id}`} className="rdo-print-page">
                 <RdoServiceReport
                   osNumber={os.number}
                   technicianName={os.technicianName}

@@ -110,6 +110,19 @@ export async function setCampoUserCargo(input: {
   });
 }
 
+/** Grava carga horária (jornada) — mesmo `setjornada` do app. */
+export async function setCampoUserJornada(input: {
+  email?: string;
+  login?: string;
+  jornada: string;
+}): Promise<GateOk> {
+  return userGatePost("setjornada", {
+    email: input.email || "",
+    login: input.login || "",
+    jornada: input.jornada.slice(0, 50_000),
+  });
+}
+
 type AccountOk =
   | { ok: true; user: CampoGateUser }
   | { ok: false; error: string; wrongPassword?: boolean };

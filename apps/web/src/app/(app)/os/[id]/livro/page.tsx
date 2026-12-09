@@ -234,6 +234,11 @@ export default async function OsLivroPage({
           Mesma estrutura do GS Campo: capa, local, tipo e cada certificado. Use
           o botão dourado para montar e imprimir/salvar o PDF.
         </p>
+        <p className="mt-2 text-sm text-navy/55">
+          Os PDFs listados no Drive acima são versões já salvas. Se a capa
+          ainda estiver com logo esticado (layout antigo), gere de novo com o
+          botão dourado e substitua o arquivo na pasta Book da OS.
+        </p>
       </div>
 
       <article className="overflow-hidden rounded-3xl border border-navy/10 bg-white shadow-[0_12px_32px_rgba(12,31,51,0.06)]">

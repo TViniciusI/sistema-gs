@@ -102,3 +102,36 @@ export async function saveCampoOrder(
   bumpCampoCache(CAMPO_TAGS.orders);
   return { ok: true, id };
 }
+
+/**
+ * Mesmo contrato do app (`AccountApi.saveDailyRdo` / `saveRdo_`):
+ * `action=saverdo` com um dia de RDO.
+ */
+export async function saveCampoRdo(
+  fields: Record<string, string>,
+): Promise<{ ok: boolean; error?: string; id?: string; rdoId?: string }> {
+  const osId = String(fields.osId || fields.id || "").trim();
+  if (!osId) return { ok: false, error: "ID da OS ausente." };
+  const rdoId = String(fields.rdoId || "").trim();
+  if (!rdoId) return { ok: false, error: "ID do RDO ausente." };
+
+  const payload = await gatePost(
+    { action: "saverdo", ...fields, osId, id: osId, rdoId },
+    { timeoutMs: 90_000 },
+  );
+  if (!payload) {
+    return { ok: false, error: "Sem resposta do gate (rede/Apps Script)." };
+  }
+  if (payload.ok !== true) {
+    return {
+      ok: false,
+      error: String(payload.error || payload.message || "Falha ao salvar RDO."),
+    };
+  }
+  bumpCampoCache(CAMPO_TAGS.orders);
+  return {
+    ok: true,
+    id: osId,
+    rdoId: String(payload.rdoId || rdoId),
+  };
+}

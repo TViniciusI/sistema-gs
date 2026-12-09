@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       static: 180,
     },
     serverActions: {
+      bodySizeLimit: "8mb",
       allowedOrigins: [
         "*.netlify.app",
         "gssolucoestec.com.br",
