@@ -39,7 +39,6 @@ import {
   saveProposalDraft,
 } from "@/lib/proposta/storage";
 import { proposalElementToPdfBase64 } from "@/lib/proposta/pdf-drive";
-import { saveProposalPdfToDriveAction } from "@/app/(app)/propostas/drive-actions";
 import { ProposalDocument } from "./proposal-document";
 
 const inputClass =
@@ -330,13 +329,27 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
       }
 
       const data = await proposalElementToPdfBase64(root);
-      const result = await saveProposalPdfToDriveAction({
-        proposalNumber: draft.number || "sem-numero",
-        clientName: draft.clientName,
-        data,
+      const res = await fetch("/api/propostas/drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proposalNumber: draft.number || "sem-numero",
+          clientName: draft.clientName,
+          data,
+        }),
       });
-      if (!result.ok) {
-        setDriveErr(result.error || "Não salvou no Drive.");
+      const result = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        folderUrl?: string;
+      } | null;
+      if (!res.ok || !result?.ok) {
+        setDriveErr(
+          result?.error ||
+            (res.status === 413
+              ? "PDF grande demais para enviar. Use Imprimir."
+              : `Não salvou no Drive (HTTP ${res.status}).`),
+        );
         return;
       }
       if (draft.status === "rascunho" || !draft.status) {
@@ -351,9 +364,18 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
         window.open(result.folderUrl, "_blank", "noopener,noreferrer");
       }
     } catch (err) {
-      setDriveErr(
-        err instanceof Error ? err.message : "Falha ao gerar o PDF.",
-      );
+      const raw = err instanceof Error ? err.message : String(err || "");
+      if (/react error #441|#441|digest/i.test(raw)) {
+        setDriveErr(
+          "O servidor não conseguiu receber o PDF (arquivo grande ou falha temporária). Tente de novo ou use Imprimir.",
+        );
+      } else if (/body|size|payload|too large|413/i.test(raw)) {
+        setDriveErr(
+          "PDF grande demais para enviar. Use Imprimir / salvar PDF.",
+        );
+      } else {
+        setDriveErr(raw || "Falha ao gerar o PDF.");
+      }
     } finally {
       setDriveBusy(false);
     }

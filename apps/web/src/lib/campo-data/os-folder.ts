@@ -50,7 +50,11 @@ export async function saveCampoOsFolderFiles(input: {
     };
   }
 
-  bumpCampoCache(CAMPO_TAGS.osDrive, CAMPO_TAGS.drive);
+  try {
+    bumpCampoCache(CAMPO_TAGS.osDrive, CAMPO_TAGS.drive);
+  } catch {
+    // Cache bump não pode derrubar o upload.
+  }
   return {
     ok: true,
     folderUrl: String(payload.folderUrl || payload.message || ""),
