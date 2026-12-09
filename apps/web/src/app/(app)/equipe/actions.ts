@@ -5,6 +5,7 @@ import {
   decideCampoUser,
   setCampoUserActive,
   setCampoUserCargo,
+  setCampoUserJornada,
   setCampoUserPermissions,
   setCampoUserRole,
 } from "@/lib/campo-data";
@@ -60,6 +61,7 @@ export async function updateEquipeUser(input: {
   active?: boolean;
   permissions?: string;
   cargo?: string;
+  jornada?: string;
 }): Promise<EquipeActionResult> {
   const denied = await requireOfficeAdmin();
   if (denied) return denied;
@@ -97,6 +99,14 @@ export async function updateEquipeUser(input: {
       email,
       login: input.login,
       cargo: input.cargo,
+    });
+    if (!r.ok) return r;
+  }
+  if (input.jornada != null) {
+    const r = await setCampoUserJornada({
+      email,
+      login: input.login,
+      jornada: input.jornada,
     });
     if (!r.ok) return r;
   }

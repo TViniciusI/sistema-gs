@@ -8,39 +8,35 @@ const _scope =
     'dos Instrumentos do Sistema de Carregamento;';
 
 const _aboutCompany =
-    'A GS SOLUÇÕES foi criada com o propósito de atender as principais áreas '
-    'da indústria, com a experiência adquirida pelo profissional atuante há '
-    'mais de 15 anos na área de Óleo e Gás, com opções inovadoras de '
-    'equipamentos e serviços de alta qualidade, sempre com foco para obter '
-    'os melhores resultados em seu processo e atender suas demandas, '
-    'Agregando valores e conhecimentos, visando o contínuo aprimoramento '
-    'em nossos serviços.';
+    'A GS SOLUÇÕES LTDA é especializada em instrumentação, medição, '
+    'calibração e automação industrial. Atuamos com precisão, qualidade e '
+    'responsabilidade técnica para dar confiabilidade e segurança aos '
+    'processos dos nossos clientes. GS SOLUÇÕES LTDA — Precisão que move '
+    'a indústria.';
 
 const _mission =
-    'Prover serviços de alta qualidade, com foco na otimização de processos '
-    'e na geração de resultados positivos para nossos clientes, através de '
-    'soluções personalizadas e um atendimento diferenciado.';
+    'Oferecer soluções técnicas de excelência em instrumentação, medição, '
+    'calibração e automação industrial, garantindo confiabilidade, '
+    'segurança e eficiência aos processos de nossos clientes.';
 
 const _vision =
-    'Alcançar a satisfação total dos clientes, oferecendo soluções '
-    'personalizadas e de alta qualidade.';
+    'Ser reconhecida como referência em soluções técnicas industriais, pela '
+    'qualidade dos serviços, competência profissional, inovação e '
+    'compromisso com a satisfação dos clientes.';
 
 const _qualityPolicy =
-    'Comprometemo-nos a fornecer serviços que superem as expectativas de '
-    'nossos clientes, buscando a excelência em cada interação, além de '
-    'incentivamos a participação de todos os colaboradores na busca pela '
-    'melhoria contínua dos processos e serviços. Atendemos aos requisitos '
-    'legais e normativos aplicáveis, garantindo a qualidade e a segurança '
-    'em todas as etapas do serviço. Valorizamos o feedback dos nossos '
-    'clientes e utilizamos suas sugestões para aprimorar continuamente '
-    'nossos serviços.';
+    'Na GS SOLUÇÕES LTDA, entendemos que cada medição, cada instrumento e '
+    'cada processo industrial exige responsabilidade e precisão. '
+    'Trabalhamos para entregar confiança, segurança e soluções que agregam '
+    'valor aos negócios de nossos clientes.';
 
 const _objectives = [
-  'Realizar o serviço de calibração com qualidade e segurança;',
-  'Trazer solução de forma rápida, objetiva e duradoura;',
-  'Contribuir com a melhora de Performance do cliente;',
-  'Identificar os principais problemas na linha de produção.',
-  'Trazer solução de forma rápida, objetiva e duradoura;',
+  'Qualidade — excelência em cada serviço realizado;',
+  'Precisão — resultados confiáveis e tecnicamente consistentes;',
+  'Segurança — respeito às normas e aos procedimentos;',
+  'Ética — transparência, responsabilidade e integridade;',
+  'Comprometimento — dedicação às necessidades e aos objetivos dos clientes;',
+  'Inovação — busca constante por novas tecnologias e melhorias.',
 ];
 
 const _volumetricMethod =
@@ -290,11 +286,11 @@ List<pw.Widget> _companyPage() {
       ('E-mail', 'cleber@gssolucoestec.com.br'),
     ]),
     gsAboutBlockCustom(_aboutCompany),
-    gsSectionTitle('Objetivo'),
+    gsSectionTitle('Valores'),
     gsGoldList(_objectives),
     gsStatementBlock('Missão', _mission),
     gsStatementBlock('Visão', _vision),
-    gsStatementBlock('Política de Qualidade', _qualityPolicy),
+    gsStatementBlock('Compromisso', _qualityPolicy),
     gsSectionTitle('Dados Bancários'),
     gsTwoColPairs(const [
       ('Banco', 'Santander'),

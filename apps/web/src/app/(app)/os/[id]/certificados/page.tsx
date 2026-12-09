@@ -121,13 +121,19 @@ export default async function OsCertificadosPage({
             >
               Livro
             </Link>
+            <Link
+              href={`/os/${os.id}/adesivos`}
+              className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
+            >
+              Imprimir adesivos
+            </Link>
             <a
               href={campoAppUrl()}
               target="_blank"
               rel="noreferrer"
               className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
             >
-              Preencher no GS Campo ↗
+              Área do técnico ↗
             </a>
           </div>
         }

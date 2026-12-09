@@ -1,5 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { formatWorkedHours } from "@/lib/campo-data/work-hours";
+import { payrollPeriodIso } from "@/lib/campo-data/work-schedule";
 
 export type HorasTechChip = {
   name: string;
@@ -27,41 +32,59 @@ function formatDatePt(raw: string) {
   return raw || "—";
 }
 
-function monthLabel(ym: string) {
-  const [y, m] = ym.split("-").map(Number);
-  if (!y || !m) return ym;
-  const d = new Date(Date.UTC(y, m - 1, 1));
-  return d.toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+function formatDateBr(iso: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return iso;
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 export function EquipeHorasPanel({
   technicians,
   selectedName,
-  month,
+  from,
+  to,
   rows,
 }: {
   technicians: HorasTechChip[];
   selectedName: string | null;
-  month: string;
+  from: string;
+  to: string;
   rows: HorasRow[];
 }) {
+  const router = useRouter();
+  const [fromValue, setFromValue] = useState(from);
+  const [toValue, setToValue] = useState(to);
+
   const totalMinutes = rows.reduce((sum, r) => sum + r.minutes, 0);
   const days = new Set(rows.map((r) => r.date).filter(Boolean)).size;
   const osCount = new Set(rows.map((r) => r.osId)).size;
   const avg = days > 0 ? Math.round(totalMinutes / days) : 0;
 
-  const [y, m] = month.split("-").map(Number);
-  const prev = new Date(Date.UTC(y, m - 2, 1));
-  const next = new Date(Date.UTC(y, m, 1));
-  const prevYm = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}`;
-  const nextYm = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
   const techQ = selectedName
     ? `&tech=${encodeURIComponent(selectedName)}`
     : "";
+
+  function applyRange(nextFrom: string, nextTo: string) {
+    let a = nextFrom;
+    let b = nextTo;
+    if (a && b && a > b) {
+      const tmp = a;
+      a = b;
+      b = tmp;
+    }
+    setFromValue(a);
+    setToValue(b);
+    const qs = new URLSearchParams({ tab: "horas" });
+    if (a) qs.set("from", a);
+    if (b) qs.set("to", b);
+    if (selectedName) qs.set("tech", selectedName);
+    router.push(`/equipe?${qs.toString()}`);
+  }
+
+  function usePayrollPeriod() {
+    const period = payrollPeriodIso(new Date());
+    applyRange(period.from, period.to);
+  }
 
   return (
     <div className="space-y-5">
@@ -74,7 +97,8 @@ export function EquipeHorasPanel({
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-navy/60">
           Só quem faz campo (papel técnico/ambos, ativo e aprovado). Soma dos
-          RDOs: entrada − almoço − saída — mesma regra do GS Campo.
+          RDOs: entrada − almoço − saída — mesma regra do GS Campo. Escolha as
+          datas no calendário para consultar o período.
         </p>
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -85,7 +109,7 @@ export function EquipeHorasPanel({
             return (
               <Link
                 key={user.email || user.login}
-                href={`/equipe?tab=horas&month=${month}&tech=${encodeURIComponent(user.name)}`}
+                href={`/equipe?tab=horas&from=${fromValue}&to=${toValue}&tech=${encodeURIComponent(user.name)}`}
                 className={[
                   "rounded-xl px-3 py-2 text-sm font-medium transition",
                   active
@@ -107,34 +131,64 @@ export function EquipeHorasPanel({
 
       {selectedName ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brass">
-                {monthLabel(month)}
-              </p>
-              <h3 className="mt-1 font-serif text-2xl text-navy">
-                {selectedName}
-              </h3>
+          <div className="rounded-3xl border border-navy/10 bg-white p-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brass">
+                  Período
+                </p>
+                <h3 className="mt-1 font-serif text-2xl text-navy">
+                  {selectedName}
+                </h3>
+                <p className="mt-1 text-sm text-navy/55">
+                  {formatDateBr(fromValue)} → {formatDateBr(toValue)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={usePayrollPeriod}
+                className="rounded-xl border border-navy/15 bg-paper px-3 py-2 text-sm font-medium text-navy hover:border-brass/40"
+              >
+                Período folha (24→23)
+              </button>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/equipe?tab=horas&month=${prevYm}${techQ}`}
-                className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm font-medium text-navy hover:border-brass/40"
+
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <label className="text-sm">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-navy/50">
+                  De
+                </span>
+                <input
+                  type="date"
+                  value={fromValue}
+                  onChange={(e) => setFromValue(e.target.value)}
+                  className="rounded-xl border border-navy/10 bg-white px-3 py-2 text-navy outline-none focus:border-brass"
+                />
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-navy/50">
+                  Até
+                </span>
+                <input
+                  type="date"
+                  value={toValue}
+                  onChange={(e) => setToValue(e.target.value)}
+                  className="rounded-xl border border-navy/10 bg-white px-3 py-2 text-navy outline-none focus:border-brass"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => applyRange(fromValue, toValue)}
+                className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
               >
-                ← Mês anterior
-              </Link>
-              <Link
-                href={`/equipe?tab=horas&month=${nextYm}${techQ}`}
-                className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm font-medium text-navy hover:border-brass/40"
-              >
-                Próximo mês →
-              </Link>
+                Consultar período
+              </button>
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: "Total no mês", value: formatWorkedHours(totalMinutes) },
+              { label: "Total no período", value: formatWorkedHours(totalMinutes) },
               { label: "Dias com RDO", value: String(days) },
               { label: "OS", value: String(osCount) },
               {
@@ -156,7 +210,7 @@ export function EquipeHorasPanel({
 
           {rows.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-navy/15 bg-white px-4 py-14 text-center text-sm text-muted">
-              Nenhum RDO com ponto neste mês para {selectedName}.
+              Nenhum RDO com ponto neste período para {selectedName}.
             </div>
           ) : (
             <div className="space-y-3">
@@ -197,6 +251,12 @@ export function EquipeHorasPanel({
               ))}
             </div>
           )}
+
+          <p className="text-xs text-navy/45">
+            Para definir a carga (horas/dia e % extra) abra o funcionário → Carga
+            horária
+            {techQ ? "." : "."}
+          </p>
         </>
       ) : null}
     </div>

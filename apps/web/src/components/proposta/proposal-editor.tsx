@@ -10,8 +10,10 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { savePropostaToDriveAction } from "@/app/(app)/propostas/actions";
 import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
+import { proposalElementToPdfBase64 } from "@/lib/proposta/pdf-drive";
 import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
@@ -338,15 +340,47 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     setDriveMessage(null);
     setDriveBusy(true);
     try {
-      setTab("previa");
+      flushSync(() => setTab("previa"));
       await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      const node = document.getElementById("proposal-document");
-      if (!node) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const root = document.querySelector(
+        '[data-testid="proposal-preview"] #proposal-document, #proposal-document',
+      ) as HTMLElement | null;
+      if (!root) {
         setDriveMessage("Abra a prévia do documento e tente de novo.");
         return;
       }
-      const html = buildProposalExportHtml(node.outerHTML);
+
+      // Preferência: PDF real via API (sem baixar). HTML+JSON como reforço.
+      const pdfData = await proposalElementToPdfBase64(root);
+      const pdfRes = await fetch("/api/propostas/drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proposalNumber: draft.number || "sem-numero",
+          clientName: draft.clientName,
+          data: pdfData,
+        }),
+      });
+      const pdfResult = (await pdfRes.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        folderUrl?: string;
+      } | null;
+
+      if (pdfRes.ok && pdfResult?.ok) {
+        setDriveMessage(
+          pdfResult.folderUrl
+            ? `PDF salvo no Drive. Abrir pasta: ${pdfResult.folderUrl}`
+            : "PDF salvo no Google Drive.",
+        );
+        if (pdfResult.folderUrl) {
+          window.open(pdfResult.folderUrl, "_blank", "noopener,noreferrer");
+        }
+        return;
+      }
+
+      const html = buildProposalExportHtml(root.outerHTML);
       const result = await savePropostaToDriveAction({
         proposalNumber: draft.number || "sem-numero",
         clientName: draft.clientName || "Cliente",
@@ -354,20 +388,28 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
         jsonBase64: utf8ToBase64(JSON.stringify(draft, null, 2)),
       });
       if (!result.ok) {
-        setDriveMessage(result.error || "Não salvou no Drive.");
+        setDriveMessage(
+          pdfResult?.error ||
+            result.error ||
+            "Não salvou no Drive. Tente Imprimir / salvar PDF.",
+        );
         return;
       }
       setDriveMessage(
         result.folderUrl
-          ? `Salva no Drive. Abrir pasta: ${result.folderUrl}`
+          ? `Salva no Drive (HTML). Abrir pasta: ${result.folderUrl}`
           : "Proposta salva no Google Drive.",
       );
     } catch (error) {
-      setDriveMessage(
-        error instanceof Error
-          ? error.message
-          : "Falha ao salvar a proposta no Drive.",
-      );
+      const raw =
+        error instanceof Error ? error.message : String(error || "");
+      if (/react error #441|#441|digest/i.test(raw)) {
+        setDriveMessage(
+          "O servidor não recebeu o arquivo. Tente de novo ou use Imprimir.",
+        );
+      } else {
+        setDriveMessage(raw || "Falha ao salvar a proposta no Drive.");
+      }
     } finally {
       setDriveBusy(false);
     }
@@ -627,6 +669,39 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
               </div>
             ))}
           </Card>
+
+          <Card
+            title="Critérios de aceitação"
+            hint="Texto do PDF (ex.: PT100 e Malha). Edite aqui — antes ficava fixo."
+          >
+            {(
+              [
+                ["volumetric", "Calibração volumétrica"],
+                ["density", "Calibração de densidade"],
+                ["temperature", "Calibração de temperatura – PT100"],
+                ["temperatureMesh", "Calibração de malha de temperatura"],
+              ] as const
+            ).map(([key, label]) => (
+              <Field key={key} label={label}>
+                <FormattedTextArea
+                  rows={3}
+                  value={draft.acceptanceCriteria[key]}
+                  onChange={(text) =>
+                    patch({
+                      acceptanceCriteria: {
+                        ...draft.acceptanceCriteria,
+                        [key]: text,
+                      } satisfies ProposalAcceptanceCriteria,
+                    })
+                  }
+                />
+              </Field>
+            ))}
+            <p className="text-xs text-navy/50">
+              No PDF só saem os critérios dos serviços marcados como Incluso ou
+              Opcional (PT100 e Malha agora são serviços separados).
+            </p>
+          </Card>
         </div>
 
         <div className="space-y-4">
@@ -882,52 +957,6 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
                 onChange={(conclusionThanks) => patch({ conclusionThanks })}
               />
             </Field>
-          </Card>
-
-          <Card
-            title="Critérios de aceitação"
-            hint="Texto que sai no PDF. Só entram no documento os serviços Incluso/Opcional."
-          >
-            {(
-              [
-                ["volumetric", "Calibração volumétrica"],
-                ["density", "Calibração de densidade"],
-                ["temperature", "Calibração de temperatura – PT100"],
-                ["temperatureMesh", "Calibração de malha de temperatura"],
-              ] as const
-            )
-              .filter(([serviceId]) =>
-                serviceId === "temperature"
-                  ? hasService(draft, "temperature") ||
-                    hasService(draft, "meterTemperature")
-                  : hasService(draft, serviceId),
-              )
-              .map(([key, label]) => (
-                <Field key={key} label={label}>
-                  <FormattedTextArea
-                    rows={3}
-                    value={draft.acceptanceCriteria[key]}
-                    onChange={(text) =>
-                      patch({
-                        acceptanceCriteria: {
-                          ...draft.acceptanceCriteria,
-                          [key]: text,
-                        } satisfies ProposalAcceptanceCriteria,
-                      })
-                    }
-                  />
-                </Field>
-              ))}
-            {!hasService(draft, "volumetric") &&
-            !hasService(draft, "density") &&
-            !hasService(draft, "temperature") &&
-            !hasService(draft, "temperatureMesh") &&
-            !hasService(draft, "meterTemperature") ? (
-              <p className="text-xs text-navy/50">
-                Inclua volumétrica, densidade, PT100 ou malha nos serviços para
-                editar os critérios aqui.
-              </p>
-            ) : null}
           </Card>
 
           <Card

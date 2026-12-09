@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ROLE_LABELS } from "@gs/shared";
 import { AppShell } from "@/components/app-shell";
+import { toAccessProfile } from "@/lib/access";
 import { getProfile } from "@/lib/auth";
 
 export default async function AppLayout({
@@ -20,6 +21,7 @@ export default async function AppLayout({
     <AppShell
       name={profile.full_name}
       role={roleLabel}
+      access={toAccessProfile(profile)}
       source={profile.source}
     >
       {children}

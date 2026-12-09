@@ -221,5 +221,8 @@ export function draftFromSeed(seed: ProposalSeed): ProposalDraft {
     documentsNorms: "",
     signerName: "Cleber Guimarães",
     signerRole: "Diretor / Técnico em Instrumentação Industrial",
+    signatureMode: "electronic",
+    status: "rascunho",
+    updatedAt: new Date().toISOString(),
   };
 }
