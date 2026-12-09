@@ -1,5 +1,16 @@
 import {
+  ACCEPTANCE_CRITERIA,
+  DEFAULT_CONCLUSION_P1,
+  DEFAULT_CONCLUSION_P2,
+  DEFAULT_CONCLUSION_THANKS,
+  DEFAULT_CONNECTIONS_WITH,
+  DEFAULT_CONNECTIONS_WITHOUT,
   DEFAULT_PAYMENTS,
+  GS_ABOUT,
+  GS_MISSION,
+  GS_OBJECTIVES,
+  GS_QUALITY_POLICY,
+  GS_VISION,
   SERVICE_IDS,
   addDaysIso,
   serviceText,
@@ -65,7 +76,9 @@ function defaultMode(id: ServiceId, counts: ProposalCounts): ServiceMode {
     case "volumetric":
       return counts.meters > 0 || empty ? "included" : "off";
     case "temperature":
-      return counts.pt100 > 0 || counts.meshes > 0 ? "included" : "off";
+      return counts.pt100 > 0 ? "included" : "off";
+    case "temperatureMesh":
+      return counts.meshes > 0 ? "included" : "off";
     case "density":
       return counts.densimeters > 0 ? "included" : "off";
     default:
@@ -81,9 +94,8 @@ function defaultScope(
 ): string {
   const parts: string[] = [];
   if (counts.meters > 0) parts.push("calibração volumétrica");
-  if (counts.pt100 > 0 || counts.meshes > 0) {
-    parts.push("calibração de temperatura");
-  }
+  if (counts.pt100 > 0) parts.push("calibração de PT100");
+  if (counts.meshes > 0) parts.push("calibração de malha de temperatura");
   if (counts.densimeters > 0) parts.push("calibração de densidade");
   const what =
     parts.length === 0
@@ -122,12 +134,17 @@ function defaultItems(counts: ProposalCounts): ProposalItem[] {
       ),
     );
   }
-  if (counts.pt100 > 0 || counts.meshes > 0) {
+  if (counts.pt100 > 0) {
+    items.push(
+      item("Calibração de PT100", "UN.", String(counts.pt100)),
+    );
+  }
+  if (counts.meshes > 0) {
     items.push(
       item(
-        "Calibração do PT100 e Malha de Temperatura",
+        "Calibração de Malha de Temperatura",
         "UN.",
-        String(counts.pt100 > 0 ? counts.pt100 : counts.meshes),
+        String(counts.meshes),
       ),
     );
   }
@@ -187,7 +204,25 @@ export function draftFromSeed(seed: ProposalSeed): ProposalDraft {
     discount: "",
     taxes: "ISS INCLUSO",
     payments: [...DEFAULT_PAYMENTS],
+    acceptanceCriteria: { ...ACCEPTANCE_CRITERIA },
+    coverSubtitle: "Empresa Especializada",
+    aboutCompany: GS_ABOUT,
+    objectives: GS_OBJECTIVES.map((item) => `● ${item}`).join("\n"),
+    mission: GS_MISSION,
+    vision: GS_VISION,
+    qualityPolicy: GS_QUALITY_POLICY,
+    connectionsWithoutText: DEFAULT_CONNECTIONS_WITHOUT,
+    connectionsWithText: DEFAULT_CONNECTIONS_WITH,
+    conclusionP1: DEFAULT_CONCLUSION_P1,
+    conclusionP2: DEFAULT_CONCLUSION_P2,
+    conclusionThanks: DEFAULT_CONCLUSION_THANKS,
+    documentsStandards: "",
+    documentsInstruments: "",
+    documentsNorms: "",
     signerName: "Cleber Guimarães",
     signerRole: "Diretor / Técnico em Instrumentação Industrial",
+    signatureMode: "electronic",
+    status: "rascunho",
+    updatedAt: new Date().toISOString(),
   };
 }

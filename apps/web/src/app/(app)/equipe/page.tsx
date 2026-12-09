@@ -10,9 +10,9 @@ import { getProfile } from "@/lib/auth";
 import { listCampoUsers } from "@/lib/campo-data";
 import {
   buildEquipeHorasRows,
-  currentYearMonth,
   listFieldTechnicians,
 } from "@/lib/campo-data/equipe-horas";
+import { payrollPeriodIso } from "@/lib/campo-data/work-schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,13 @@ function parseTab(raw: string | undefined): EquipeTab {
 export default async function EquipePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; tech?: string; month?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    tech?: string;
+    month?: string;
+    from?: string;
+    to?: string;
+  }>;
 }) {
   const params = await searchParams;
   const tab = parseTab(params.tab);
@@ -43,10 +49,19 @@ export default async function EquipePage({
     (u) => u.status.trim().toLowerCase() === "pendente",
   );
 
-  const month =
-    params.month && /^\d{4}-\d{2}$/.test(params.month)
-      ? params.month
-      : currentYearMonth();
+  const payroll = payrollPeriodIso(new Date());
+  const from =
+    params.from && /^\d{4}-\d{2}-\d{2}$/.test(params.from)
+      ? params.from
+      : params.month && /^\d{4}-\d{2}$/.test(params.month)
+        ? `${params.month}-01`
+        : payroll.from;
+  const to =
+    params.to && /^\d{4}-\d{2}-\d{2}$/.test(params.to)
+      ? params.to
+      : params.month && /^\d{4}-\d{2}$/.test(params.month)
+        ? `${params.month}-31`
+        : payroll.to;
 
   const fieldTechs = listFieldTechnicians(users);
   const horas =
@@ -54,7 +69,8 @@ export default async function EquipePage({
       ? await buildEquipeHorasRows({
           users,
           techFilter: params.tech,
-          month,
+          from,
+          to,
         })
       : null;
 
@@ -103,7 +119,8 @@ export default async function EquipePage({
             login: u.login,
           }))}
           selectedName={horas.selected?.name || null}
-          month={month}
+          from={from}
+          to={to}
           rows={horas.rows}
         />
       ) : (

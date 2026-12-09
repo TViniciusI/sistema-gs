@@ -10,17 +10,25 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
+import { savePropostaToDriveAction } from "@/app/(app)/propostas/actions";
 import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
+import { proposalElementToPdfBase64 } from "@/lib/proposta/pdf-drive";
 import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
   formatBrl,
   hasPrices,
+  hasService,
   itemTotal,
+  normalizeAcceptanceCriteria,
+  normalizeProposalContent,
+  normalizeProposalServices,
   proposalSubtotal,
   proposalTotal,
   serviceText,
   type ConnectionsMode,
+  type ProposalAcceptanceCriteria,
   type ProposalCounts,
   type ProposalDraft,
   type ProposalItem,
@@ -28,6 +36,11 @@ import {
   type ServiceMode,
 } from "@/lib/proposta/model";
 import { AD_HOC_CLIENT_ID, type ProposalSeed } from "@/lib/proposta/seed";
+import { FormattedTextArea } from "./format-text";
+import {
+  buildProposalExportHtml,
+  utf8ToBase64,
+} from "./proposal-html-export";
 import { ProposalDocument } from "./proposal-document";
 
 const STORAGE_PREFIX = "gs-proposta:v2:";
@@ -155,7 +168,22 @@ function loadSaved(clientId: string): ProposalDraft | null {
     if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
       return null;
     }
-    return parsed as ProposalDraft;
+    const draft = parsed as ProposalDraft;
+    const counts = draft.counts || {
+      meters: 0,
+      pt100: 0,
+      meshes: 0,
+      densimeters: 0,
+    };
+    return {
+      ...draft,
+      counts,
+      services: normalizeProposalServices(draft.services, counts),
+      acceptanceCriteria: normalizeAcceptanceCriteria(
+        draft.acceptanceCriteria,
+      ),
+      ...normalizeProposalContent(draft),
+    };
   } catch {
     return null;
   }
@@ -190,6 +218,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   );
   const [restored, setRestored] = useState(saved !== null);
   const [tab, setTab] = useState<Tab>("dados");
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveMessage, setDriveMessage] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -234,6 +264,14 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
       ...current,
       services: current.services.map((service) =>
         service.id === id ? { ...service, text } : service,
+      ),
+    }));
+
+  const setServiceTitle = (id: string, title: string) =>
+    setDraft((current) => ({
+      ...current,
+      services: current.services.map((service) =>
+        service.id === id ? { ...service, title } : service,
       ),
     }));
 
@@ -298,6 +336,85 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     window.print();
   };
 
+  const saveToDrive = async () => {
+    setDriveMessage(null);
+    setDriveBusy(true);
+    try {
+      flushSync(() => setTab("previa"));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const root = document.querySelector(
+        '[data-testid="proposal-preview"] #proposal-document, #proposal-document',
+      ) as HTMLElement | null;
+      if (!root) {
+        setDriveMessage("Abra a prévia do documento e tente de novo.");
+        return;
+      }
+
+      // Preferência: PDF real via API (sem baixar). HTML+JSON como reforço.
+      const pdfData = await proposalElementToPdfBase64(root);
+      const pdfRes = await fetch("/api/propostas/drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proposalNumber: draft.number || "sem-numero",
+          clientName: draft.clientName,
+          data: pdfData,
+        }),
+      });
+      const pdfResult = (await pdfRes.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        folderUrl?: string;
+      } | null;
+
+      if (pdfRes.ok && pdfResult?.ok) {
+        setDriveMessage(
+          pdfResult.folderUrl
+            ? `PDF salvo no Drive. Abrir pasta: ${pdfResult.folderUrl}`
+            : "PDF salvo no Google Drive.",
+        );
+        if (pdfResult.folderUrl) {
+          window.open(pdfResult.folderUrl, "_blank", "noopener,noreferrer");
+        }
+        return;
+      }
+
+      const html = buildProposalExportHtml(root.outerHTML);
+      const result = await savePropostaToDriveAction({
+        proposalNumber: draft.number || "sem-numero",
+        clientName: draft.clientName || "Cliente",
+        htmlBase64: utf8ToBase64(html),
+        jsonBase64: utf8ToBase64(JSON.stringify(draft, null, 2)),
+      });
+      if (!result.ok) {
+        setDriveMessage(
+          pdfResult?.error ||
+            result.error ||
+            "Não salvou no Drive. Tente Imprimir / salvar PDF.",
+        );
+        return;
+      }
+      setDriveMessage(
+        result.folderUrl
+          ? `Salva no Drive (HTML). Abrir pasta: ${result.folderUrl}`
+          : "Proposta salva no Google Drive.",
+      );
+    } catch (error) {
+      const raw =
+        error instanceof Error ? error.message : String(error || "");
+      if (/react error #441|#441|digest/i.test(raw)) {
+        setDriveMessage(
+          "O servidor não recebeu o arquivo. Tente de novo ou use Imprimir.",
+        );
+      } else {
+        setDriveMessage(raw || "Falha ao salvar a proposta no Drive.");
+      }
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
   return (
     <div>
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -313,6 +430,14 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
           </SmallButton>
           <button
             type="button"
+            disabled={driveBusy}
+            onClick={() => void saveToDrive()}
+            className="rounded-xl border border-navy/20 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:border-brass/50 disabled:opacity-60"
+          >
+            {driveBusy ? "Salvando no Drive…" : "Salvar no Drive"}
+          </button>
+          <button
+            type="button"
             onClick={print}
             className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
           >
@@ -320,6 +445,11 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
           </button>
         </div>
       </div>
+      {driveMessage ? (
+        <p className="no-print mb-4 break-all text-xs text-navy/70">
+          {driveMessage}
+        </p>
+      ) : null}
 
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-white px-4 py-3">
         <div>
@@ -461,7 +591,7 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
 
           <Card title="Objeto e escopo">
             <Field label="Objeto e escopo">
-              <TextArea
+              <FormattedTextArea
                 rows={3}
                 value={draft.scope}
                 onChange={(scope) => patch({ scope })}
@@ -498,36 +628,79 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
                 key={service.id}
                 className="rounded-2xl border border-navy/10 bg-paper/60 p-3"
               >
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-navy">
-                    {service.title}
-                  </p>
-                  <select
-                    className="rounded-lg border border-navy/10 bg-white px-2 py-1.5 text-sm"
-                    value={service.mode}
-                    aria-label={`Modo de ${service.title}`}
-                    onChange={(e) =>
-                      setServiceMode(service.id, e.target.value as ServiceMode)
-                    }
-                  >
-                    {(Object.keys(SERVICE_MODE_LABELS) as ServiceMode[]).map(
-                      (mode) => (
-                        <option key={mode} value={mode}>
-                          {SERVICE_MODE_LABELS[mode]}
-                        </option>
-                      ),
-                    )}
-                  </select>
+                <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
+                  <Field label="Título" className="min-w-[12rem] flex-1">
+                    <TextInput
+                      value={service.title}
+                      onChange={(title) => setServiceTitle(service.id, title)}
+                    />
+                  </Field>
+                  <Field label="Modo">
+                    <select
+                      className={inputClass}
+                      value={service.mode}
+                      aria-label={`Modo de ${service.title}`}
+                      onChange={(e) =>
+                        setServiceMode(
+                          service.id,
+                          e.target.value as ServiceMode,
+                        )
+                      }
+                    >
+                      {(Object.keys(SERVICE_MODE_LABELS) as ServiceMode[]).map(
+                        (mode) => (
+                          <option key={mode} value={mode}>
+                            {SERVICE_MODE_LABELS[mode]}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </Field>
                 </div>
                 {service.mode !== "off" ? (
-                  <TextArea
-                    rows={2}
-                    value={service.text}
-                    onChange={(text) => setServiceText(service.id, text)}
-                  />
+                  <Field label="Texto">
+                    <FormattedTextArea
+                      rows={3}
+                      value={service.text}
+                      onChange={(text) => setServiceText(service.id, text)}
+                    />
+                  </Field>
                 ) : null}
               </div>
             ))}
+          </Card>
+
+          <Card
+            title="Critérios de aceitação"
+            hint="Texto do PDF (ex.: PT100 e Malha). Edite aqui — antes ficava fixo."
+          >
+            {(
+              [
+                ["volumetric", "Calibração volumétrica"],
+                ["density", "Calibração de densidade"],
+                ["temperature", "Calibração de temperatura – PT100"],
+                ["temperatureMesh", "Calibração de malha de temperatura"],
+              ] as const
+            ).map(([key, label]) => (
+              <Field key={key} label={label}>
+                <FormattedTextArea
+                  rows={3}
+                  value={draft.acceptanceCriteria[key]}
+                  onChange={(text) =>
+                    patch({
+                      acceptanceCriteria: {
+                        ...draft.acceptanceCriteria,
+                        [key]: text,
+                      } satisfies ProposalAcceptanceCriteria,
+                    })
+                  }
+                />
+              </Field>
+            ))}
+            <p className="text-xs text-navy/50">
+              No PDF só saem os critérios dos serviços marcados como Incluso ou
+              Opcional (PT100 e Malha agora são serviços separados).
+            </p>
           </Card>
         </div>
 
@@ -616,7 +789,7 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
 
           <Card title="Informações adicionais">
             <Field label="Observação extra (opcional)">
-              <TextArea
+              <FormattedTextArea
                 rows={2}
                 value={draft.notes}
                 onChange={(notes) => patch({ notes })}
@@ -649,12 +822,139 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
               </Field>
             </Grid>
             <Field label="Caminhões tanque (responsabilidade)">
-              <TextArea
+              <FormattedTextArea
                 rows={2}
                 value={draft.truckResponsibility}
                 onChange={(truckResponsibility) =>
                   patch({ truckResponsibility })
                 }
+              />
+            </Field>
+            {draft.connections !== "withTechnician" ? (
+              <Field label="Texto — conexões sem assistente">
+                <FormattedTextArea
+                  rows={2}
+                  value={draft.connectionsWithoutText}
+                  onChange={(connectionsWithoutText) =>
+                    patch({ connectionsWithoutText })
+                  }
+                />
+              </Field>
+            ) : null}
+            {draft.connections !== "withoutTechnician" ? (
+              <Field label="Texto — conexões com assistente">
+                <FormattedTextArea
+                  rows={2}
+                  value={draft.connectionsWithText}
+                  onChange={(connectionsWithText) =>
+                    patch({ connectionsWithText })
+                  }
+                />
+              </Field>
+            ) : null}
+          </Card>
+
+          <Card
+            title="Textos da empresa"
+            hint="Tudo editável. Use N para negrito e ● ○ para marcadores."
+          >
+            <Field label="Subtítulo da capa">
+              <TextInput
+                value={draft.coverSubtitle}
+                onChange={(coverSubtitle) => patch({ coverSubtitle })}
+              />
+            </Field>
+            <Field label="Sobre a empresa">
+              <FormattedTextArea
+                rows={4}
+                value={draft.aboutCompany}
+                onChange={(aboutCompany) => patch({ aboutCompany })}
+              />
+            </Field>
+            <Field label="Objetivos (uma linha cada)">
+              <FormattedTextArea
+                rows={5}
+                value={draft.objectives}
+                onChange={(objectives) => patch({ objectives })}
+              />
+            </Field>
+            <Field label="Missão">
+              <FormattedTextArea
+                rows={3}
+                value={draft.mission}
+                onChange={(mission) => patch({ mission })}
+              />
+            </Field>
+            <Field label="Visão">
+              <FormattedTextArea
+                rows={2}
+                value={draft.vision}
+                onChange={(vision) => patch({ vision })}
+              />
+            </Field>
+            <Field label="Política de qualidade">
+              <FormattedTextArea
+                rows={4}
+                value={draft.qualityPolicy}
+                onChange={(qualityPolicy) => patch({ qualityPolicy })}
+              />
+            </Field>
+          </Card>
+
+          <Card
+            title="Documentos e normas"
+            hint="Deixe em branco para usar a lista automática. Uma linha por item."
+          >
+            <Field label="Dos padrões">
+              <FormattedTextArea
+                rows={3}
+                value={draft.documentsStandards}
+                onChange={(documentsStandards) =>
+                  patch({ documentsStandards })
+                }
+              />
+            </Field>
+            <Field label="Dos instrumentos">
+              <FormattedTextArea
+                rows={3}
+                value={draft.documentsInstruments}
+                onChange={(documentsInstruments) =>
+                  patch({ documentsInstruments })
+                }
+              />
+            </Field>
+            <Field label="Normas">
+              <FormattedTextArea
+                rows={3}
+                value={draft.documentsNorms}
+                onChange={(documentsNorms) => patch({ documentsNorms })}
+              />
+            </Field>
+          </Card>
+
+          <Card
+            title="Conclusão"
+            hint="Use {cliente} para inserir o nome do cliente automaticamente."
+          >
+            <Field label="Parágrafo 1">
+              <FormattedTextArea
+                rows={3}
+                value={draft.conclusionP1}
+                onChange={(conclusionP1) => patch({ conclusionP1 })}
+              />
+            </Field>
+            <Field label="Parágrafo 2">
+              <FormattedTextArea
+                rows={3}
+                value={draft.conclusionP2}
+                onChange={(conclusionP2) => patch({ conclusionP2 })}
+              />
+            </Field>
+            <Field label="Fechamento">
+              <FormattedTextArea
+                rows={2}
+                value={draft.conclusionThanks}
+                onChange={(conclusionThanks) => patch({ conclusionThanks })}
               />
             </Field>
           </Card>

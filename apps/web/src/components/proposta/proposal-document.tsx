@@ -1,19 +1,17 @@
 import type { ReactNode } from "react";
 import {
-  ACCEPTANCE_CRITERIA,
-  GS_ABOUT,
   GS_COMPANY,
-  GS_MISSION,
-  GS_OBJECTIVES,
-  GS_QUALITY_POLICY,
   GS_STANDARDS,
-  GS_VISION,
+  applyProposalPlaceholders,
   formatBrl,
   formatDateBr,
   formatDateLong,
   formatQuantity,
   hasService,
   itemTotal,
+  linesToList,
+  normalizeAcceptanceCriteria,
+  normalizeProposalContent,
   parseBrl,
   proposalNumberLabel,
   proposalSubtotal,
@@ -21,6 +19,7 @@ import {
   servicesWithMode,
   type ProposalDraft,
 } from "@/lib/proposta/model";
+import { renderFormattedText } from "./format-text";
 import "./proposal-document.css";
 
 function money(value: number): string {
@@ -62,7 +61,7 @@ function Statement({ title, text }: { title: string; text: string }) {
   return (
     <div className="pp-statement">
       <h4>{title}</h4>
-      <p>{text}</p>
+      <div>{renderFormattedText(text)}</div>
     </div>
   );
 }
@@ -171,7 +170,9 @@ function Cover({ draft }: { draft: ProposalDraft }) {
         <span>Técnica</span>
         <span className="accent">Comercial</span>
       </h1>
-      <div className="proposal-cover-sub">Empresa Especializada</div>
+      <div className="proposal-cover-sub">
+        {draft.coverSubtitle?.trim() || "Empresa Especializada"}
+      </div>
       <div className="proposal-cover-cert">
         Proposta Nº {proposalNumberLabel(draft) || "—"}
       </div>
@@ -185,7 +186,11 @@ function Cover({ draft }: { draft: ProposalDraft }) {
   );
 }
 
-function CompanySection() {
+function CompanySection({ draft }: { draft: ProposalDraft }) {
+  const content = normalizeProposalContent(draft);
+  const objectives = linesToList(content.objectives).map((line) =>
+    line.replace(/^[●○\-•]\s+/, ""),
+  );
   return (
     <>
       <Title>Dados da Empresa</Title>
@@ -219,13 +224,17 @@ function CompanySection() {
             <i />
           </div>
         </div>
-        <p className="pp-para">{GS_ABOUT}</p>
+        <div>{renderFormattedText(content.aboutCompany)}</div>
       </div>
       <Title>Objetivo</Title>
-      <GoldList items={GS_OBJECTIVES} />
-      <Statement title="Missão" text={GS_MISSION} />
-      <Statement title="Visão" text={GS_VISION} />
-      <Statement title="Política de Qualidade" text={GS_QUALITY_POLICY} />
+      {objectives.length ? (
+        <GoldList items={objectives} />
+      ) : (
+        renderFormattedText(content.objectives)
+      )}
+      <Statement title="Missão" text={content.mission} />
+      <Statement title="Visão" text={content.vision} />
+      <Statement title="Política de Qualidade" text={content.qualityPolicy} />
     </>
   );
 }
@@ -272,7 +281,11 @@ function ClientAndScope({ draft }: { draft: ProposalDraft }) {
       </div>
       <Title>Descrição do Serviço</Title>
       <Sub>1. Objeto e Escopo</Sub>
-      <p className="pp-para">{draft.scope.trim() || "—"}</p>
+      {draft.scope.trim() ? (
+        renderFormattedText(draft.scope)
+      ) : (
+        <p className="pp-para">—</p>
+      )}
       {included.length > 0 ? (
         <>
           <Sub>2. Metodologia de Execução</Sub>
@@ -287,7 +300,7 @@ function ClientAndScope({ draft }: { draft: ProposalDraft }) {
       ) : null}
       {optional.length > 0 ? (
         <>
-          <Sub>{included.length === 0 ? 2 : 3}. Serviços Opcionais</Sub>
+          <Sub>{included.length === 0 ? "2" : "3"}. Serviços Opcionais</Sub>
           {optional.map((service) => (
             <Statement
               key={service.id}
@@ -352,51 +365,89 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
 }
 
 function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
+  const content = normalizeProposalContent(draft);
+  const criteria = normalizeAcceptanceCriteria(draft.acceptanceCriteria);
   const hasVolumetric = hasService(draft, "volumetric");
   const hasDensity = hasService(draft, "density");
-  const hasTemperature =
+  const hasPt100 =
     hasService(draft, "temperature") || hasService(draft, "meterTemperature");
+  const hasMesh = hasService(draft, "temperatureMesh");
+  const hasTemperature = hasPt100 || hasMesh;
   const notes = draft.notes.trim();
   const truck = draft.truckResponsibility.trim();
   const showWithout = draft.connections !== "withTechnician";
   const showWith = draft.connections !== "withoutTechnician";
 
-  const instruments: string[] = [];
+  const instrumentsDefault: string[] = [];
   if (hasVolumetric) {
-    instruments.push(
+    instrumentsDefault.push(
       "Certificado volumétrico rastreado dos medidores, com a utilização do Master Meter da GS SOLUÇÕES;",
     );
   }
-  if (hasTemperature) {
-    instruments.push(
-      "Certificado rastreado das calibrações dos sensores de temperatura e malhas;",
+  if (hasPt100) {
+    instrumentsDefault.push(
+      "Certificado rastreado das calibrações dos sensores de temperatura (PT100);",
+    );
+  }
+  if (hasMesh) {
+    instrumentsDefault.push(
+      "Certificado rastreado das calibrações das malhas de temperatura;",
     );
   }
   if (hasDensity) {
-    instruments.push("Certificado rastreado das calibrações de densidade;");
+    instrumentsDefault.push(
+      "Certificado rastreado das calibrações de densidade;",
+    );
   }
-  if (instruments.length === 0) {
-    instruments.push("Certificados rastreados das calibrações realizadas;");
-  }
-
-  const standards = ["Certificado acreditado dos padrões a serem utilizados;"];
-  if (hasTemperature) {
-    standards.push(
-      "Certificado rastreado do gerador de sinais e do bloco seco a serem utilizados na calibração dos PT100 e da malha de temperatura;",
+  if (instrumentsDefault.length === 0) {
+    instrumentsDefault.push(
+      "Certificados rastreados das calibrações realizadas;",
     );
   }
 
-  const norms: string[] = [];
+  const standardsDefault = [
+    "Certificado acreditado dos padrões a serem utilizados;",
+  ];
+  if (hasPt100) {
+    standardsDefault.push(
+      "Certificado rastreado do bloco seco a ser utilizado na calibração dos PT100;",
+    );
+  }
+  if (hasMesh) {
+    standardsDefault.push(
+      "Certificado rastreado do gerador de sinais a ser utilizado na calibração da malha de temperatura;",
+    );
+  }
+
+  const normsDefault: string[] = [];
   if (hasVolumetric) {
-    norms.push(
+    normsDefault.push(
       "Serviço de calibração volumétrica, com base na portaria do Inmetro Nº 291, de 07 de julho de 2021;",
     );
   }
   if (hasTemperature || hasDensity) {
-    norms.push(
-      "Serviço de calibração de temperatura, malha e densidade com base na norma internacional IEC 60751;",
+    const parts = [
+      hasPt100 ? "temperatura (PT100)" : null,
+      hasMesh ? "malha de temperatura" : null,
+      hasDensity ? "densidade" : null,
+    ].filter(Boolean);
+    normsDefault.push(
+      `Serviço de calibração de ${parts.join(", ")} com base na norma internacional IEC 60751;`,
     );
   }
+
+  const instruments =
+    linesToList(content.documentsInstruments).length > 0
+      ? linesToList(content.documentsInstruments)
+      : instrumentsDefault;
+  const standards =
+    linesToList(content.documentsStandards).length > 0
+      ? linesToList(content.documentsStandards)
+      : standardsDefault;
+  const norms =
+    linesToList(content.documentsNorms).length > 0
+      ? linesToList(content.documentsNorms)
+      : normsDefault;
 
   return (
     <>
@@ -415,19 +466,25 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
           {hasVolumetric ? (
             <Statement
               title="Calibração Volumétrica"
-              text={ACCEPTANCE_CRITERIA.volumetric}
+              text={criteria.volumetric}
             />
           ) : null}
           {hasDensity ? (
             <Statement
               title="Calibração de Densidade"
-              text={ACCEPTANCE_CRITERIA.density}
+              text={criteria.density}
             />
           ) : null}
-          {hasTemperature ? (
+          {hasPt100 ? (
             <Statement
-              title="Calibração de Temperatura / Malha de Temperatura"
-              text={ACCEPTANCE_CRITERIA.temperature}
+              title="Calibração de Temperatura – PT100"
+              text={criteria.temperature}
+            />
+          ) : null}
+          {hasMesh ? (
+            <Statement
+              title="Calibração de Malha de Temperatura"
+              text={criteria.temperatureMesh}
             />
           ) : null}
         </>
@@ -439,13 +496,13 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
       {showWithout ? (
         <Statement
           title="Conexões de processo – sem assistente técnico"
-          text="Responsabilidade da empresa contratante com apoio do técnico da contratada, sendo necessário 1 pessoal da base para ficar no Preset e no apoio durante toda a calibração;"
+          text={content.connectionsWithoutText}
         />
       ) : null}
       {showWith ? (
         <Statement
           title="Conexões de processo – com assistente técnico"
-          text="Responsabilidade da empresa contratada com apoio da contratante, sendo necessário 1 operador para ficar em cima do CT ou acompanhando durante a calibração;"
+          text={content.connectionsWithText}
         />
       ) : null}
       <Title>Documentos a serem Entregues</Title>
@@ -526,24 +583,25 @@ function Investment({ draft }: { draft: ProposalDraft }) {
 }
 
 function Conclusion({ draft }: { draft: ProposalDraft }) {
-  const client = draft.clientName.trim() || "a contratante";
+  const content = normalizeProposalContent(draft);
   return (
     <div className="pp-signature">
       <Title>Conclusão</Title>
-      <p className="pp-para">
-        Esperamos ansiosamente trabalhar com {client} e apoiar seus esforços de
-        aprimoramento da automação e controle de processos. Acreditamos ser
-        possível enfrentar os desafios futuros e estar prontos para trabalhar em
-        parceria com você para oferecer uma solução eficaz de suporte de
-        assistência técnica.
-      </p>
-      <p className="pp-para">
-        Aproveito a oportunidade para me colocar à sua disposição para quaisquer
-        esclarecimentos adicionais que se fizerem necessários, subscrevemo-nos.
-      </p>
-      <p className="pp-para" style={{ marginTop: "12pt", fontWeight: 700 }}>
-        Agradeço sua atenção.
-      </p>
+      <div>
+        {renderFormattedText(
+          applyProposalPlaceholders(content.conclusionP1, draft),
+        )}
+      </div>
+      <div>
+        {renderFormattedText(
+          applyProposalPlaceholders(content.conclusionP2, draft),
+        )}
+      </div>
+      <div style={{ marginTop: "12pt", fontWeight: 700 }}>
+        {renderFormattedText(
+          applyProposalPlaceholders(content.conclusionThanks, draft),
+        )}
+      </div>
       <div className="rule" />
       <div className="name">{draft.signerName}</div>
       <div className="role">Cargo: {draft.signerRole}</div>
@@ -587,7 +645,7 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           <tbody>
             <tr>
               <td>
-                <CompanySection />
+                <CompanySection draft={draft} />
                 <div style={{ breakBefore: "page" }} />
                 <ClientAndScope draft={draft} />
                 <SystemsSection draft={draft} />

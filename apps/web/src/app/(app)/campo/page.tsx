@@ -1,54 +1,57 @@
 import Link from "next/link";
-import { PageHeader, Panel } from "@/components/ui";
+import { CampoTechBoard } from "@/components/campo/campo-tech-board";
+import { PageHeader } from "@/components/ui";
+import { getProfile } from "@/lib/auth";
+import {
+  isTechOpenStatus,
+  listCampoOrders,
+  toTechOsLite,
+} from "@/lib/campo-data";
+
+export const dynamic = "force-dynamic";
 
 const CAMPO_URL =
   process.env.NEXT_PUBLIC_CAMPO_URL?.trim() || "https://gs-campo.netlify.app";
 
-/** Versão publicada no monorepo (apps/mobile). O PWA precisa bater com isto. */
-const CAMPO_EXPECTED_VERSION = "1.2.103";
+export default async function CampoPage() {
+  const [profile, orders] = await Promise.all([
+    getProfile(),
+    listCampoOrders(),
+  ]);
 
-export default function CampoPage() {
+  const techOrders = orders
+    .filter((os) => isTechOpenStatus(os.status))
+    .map(toTechOsLite);
+
   return (
     <div>
       <PageHeader
         eyebrow="Campo"
-        title="App do técnico"
-        description={`O GS Campo continua no navegador/PWA (versão esperada ${CAMPO_EXPECTED_VERSION}). Se a tela de boot mostrar outra, force atualizar / limpar cache.`}
+        title="Área do técnico"
+        description="Mesma área do app: abra a OS, preencha o RDO e imprima adesivos pelo sistema. Fotos e calibração avançada ainda podem ir no GS Campo."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/os"
+              className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
+            >
+              Todas as OS
+            </Link>
+            <a
+              href={CAMPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
+            >
+              Abrir PWA ↗
+            </a>
+          </div>
+        }
       />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel>
-          <h2 className="font-serif text-xl text-navy">Abrir GS Campo</h2>
-          <p className="mt-2 text-sm leading-7 text-navy/65">
-            RDO, fotos, assinatura e envio no aparelho do técnico — sem misturar
-            com o fluxo de escritório. Build atual do repositório:{" "}
-            <strong className="font-medium text-navy">
-              {CAMPO_EXPECTED_VERSION}+296
-            </strong>
-            .
-          </p>
-          <a
-            href={CAMPO_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-5 inline-flex rounded-xl bg-brass px-5 py-3 text-sm font-semibold text-navy hover:bg-brass-2"
-          >
-            Abrir gs-campo.netlify.app
-          </a>
-        </Panel>
-        <Panel>
-          <h2 className="font-serif text-xl text-navy">No escritório</h2>
-          <p className="mt-2 text-sm leading-7 text-navy/65">
-            Use o menu para OS, clientes, calibração, Drive e equipe — tudo na
-            mesma planilha do app.
-          </p>
-          <Link
-            href="/"
-            className="mt-5 inline-flex rounded-xl border border-navy/15 px-5 py-3 text-sm font-semibold text-navy hover:bg-paper"
-          >
-            Voltar à área de trabalho
-          </Link>
-        </Panel>
-      </div>
+      <CampoTechBoard
+        orders={techOrders}
+        profileName={profile?.full_name || ""}
+      />
     </div>
   );
 }
