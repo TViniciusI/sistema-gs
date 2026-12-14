@@ -178,7 +178,7 @@ export default async function OsCertificadosPage({
               technicianName: stripDevTestPersonNames(
                 text(raw.technicianName) || text(raw.fieldTechnicianName),
               ),
-              jobId: job?.id || "",
+              jobId: job?.id || slot.jobId || text(slotRaw.jobId) || "",
               product: text(slotRaw.product) || text(raw.fluid),
               systemTag: text(slotRaw.systemTag) || text(raw.systemTag),
               presetTag: text(slotRaw.presetTag) || text(raw.presetTag),

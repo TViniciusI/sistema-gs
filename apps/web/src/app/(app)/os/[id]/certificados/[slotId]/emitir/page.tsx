@@ -83,22 +83,35 @@ export default async function OsCertificadoEmitirPage({
   const workbench = buildCalibrationWorkbench(calibration?.raw);
 
   if (!row.hasCalibration || !calibration || !workbench.hasAny) {
+    const calibHref = jobId
+      ? `/calibracao/${encodeURIComponent(jobId)}`
+      : backHref;
     return (
       <div className="space-y-6">
         <PrintToolbar title={`Certificado ${number} · OS GS ${os.number}`} />
         <section className="no-print rounded-3xl border border-dashed border-navy/15 bg-white px-6 py-14 text-center">
           <p className="font-serif text-xl text-navy">
-            Certificado sem calibração preenchida
+            Ainda falta a calibração deste certificado
           </p>
-          <p className="mt-2 text-sm text-navy/60">
-            Preencha e finalize a calibração no GS Campo para liberar a emissão.
+          <p className="mx-auto mt-2 max-w-lg text-sm text-navy/60">
+            O número {number || "deste slot"} já está na OS, mas sem pontos /
+            resultados na planilha a emissão não monta o PDF. Preencha a
+            calibração (app GS Campo ou bancada) e volte aqui.
           </p>
-          <Link
-            href={backHref}
-            className="mt-6 inline-flex text-sm font-semibold text-navy hover:text-navy-2"
-          >
-            ← Voltar ao certificado
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href={calibHref}
+              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+            >
+              {jobId ? "Abrir calibração" : "Ver detalhe / bancada"}
+            </Link>
+            <Link
+              href={backHref}
+              className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
+            >
+              ← Voltar ao certificado
+            </Link>
+          </div>
         </section>
       </div>
     );

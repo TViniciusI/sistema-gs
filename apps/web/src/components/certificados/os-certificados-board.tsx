@@ -305,14 +305,17 @@ export function OsCertificadosBoard({
                   >
                     Detalhe / bancada
                   </Link>
-                  {item.hasCalibration ? (
-                    <Link
-                      href={`/os/${osId}/certificados/${encodeURIComponent(item.slotId)}/emitir`}
-                      className="rounded-xl border border-brass bg-white px-3.5 py-2 text-xs font-semibold text-navy hover:bg-paper"
-                    >
-                      Emitir certificado
-                    </Link>
-                  ) : null}
+                  <Link
+                    href={`/os/${osId}/certificados/${encodeURIComponent(item.slotId)}/emitir`}
+                    className="rounded-xl border border-brass bg-white px-3.5 py-2 text-xs font-semibold text-navy hover:bg-paper"
+                    title={
+                      item.hasCalibration
+                        ? "Abrir layout do certificado"
+                        : "Abre a emissão; se faltar calibração, o sistema indica o que preencher"
+                    }
+                  >
+                    Emitir certificado
+                  </Link>
                   {item.hasPdf && item.pdfUrl ? (
                     <a
                       href={item.pdfUrl}
@@ -323,7 +326,7 @@ export function OsCertificadosBoard({
                       PDF Drive ↗
                     </a>
                   ) : null}
-                  {item.hasCalibration && item.jobId ? (
+                  {item.jobId ? (
                     <Link
                       href={`/calibracao/${encodeURIComponent(item.jobId)}`}
                       className="rounded-xl border border-navy/12 bg-white px-3.5 py-2 text-xs font-medium text-navy hover:border-brass/40"
