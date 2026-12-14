@@ -44,8 +44,6 @@ type RunDraft = {
   id: string;
   standardVolume: string;
   objectVolume: string;
-  density: string;
-  temperature: string;
 };
 
 type PointDraft = {
@@ -109,9 +107,35 @@ function emptyRun(): RunDraft {
     id: newId("run"),
     standardVolume: "",
     objectVolume: "",
-    density: "",
-    temperature: "",
   };
+}
+
+/** ρ/T da calibração (1x) — se vazio, herda da 1ª corrida antiga que ainda tinha o campo. */
+function productMeasuresFromInitial(initial: Record<string, unknown>): {
+  productDensity: string;
+  productTemperature: string;
+} {
+  let productDensity = text(initial.productDensity);
+  let productTemperature = text(initial.productTemperature);
+  if (productDensity && productTemperature) {
+    return { productDensity, productTemperature };
+  }
+  const points = Array.isArray(initial.points) ? initial.points : [];
+  for (const item of points) {
+    if (!item || typeof item !== "object") continue;
+    const verification = (item as Record<string, unknown>).verification;
+    if (!Array.isArray(verification)) continue;
+    for (const run of verification) {
+      if (!run || typeof run !== "object") continue;
+      const r = run as Record<string, unknown>;
+      if (!productDensity) productDensity = text(r.density);
+      if (!productTemperature) productTemperature = text(r.temperature);
+      if (productDensity && productTemperature) {
+        return { productDensity, productTemperature };
+      }
+    }
+  }
+  return { productDensity, productTemperature };
 }
 
 function emptyPoint(): PointDraft {
@@ -190,8 +214,6 @@ function runsFromRaw(raw: unknown): RunDraft[] {
       objectVolume: String(
         r.objectVolume ?? r.meterVolume ?? r.instrument ?? "",
       ),
-      density: String(r.density ?? ""),
-      temperature: String(r.temperature ?? ""),
     };
   });
 }
@@ -342,6 +364,8 @@ function buildPayload(input: {
   nextCalibrationDate: string;
   site: string;
   fluid: string;
+  productDensity: string;
+  productTemperature: string;
   ambientTemp: string;
   humidity: string;
   pressure: string;
@@ -375,8 +399,7 @@ function buildPayload(input: {
               standardVolume,
               objectVolume,
               meterVolume: objectVolume,
-              density: parseCalibNumber(r.density),
-              temperature: parseCalibNumber(r.temperature),
+              // ρ/T ficam no job (productDensity / productTemperature), não por corrida.
               isFilled: standardVolume != null || objectVolume != null,
             };
           });
@@ -438,6 +461,8 @@ function buildPayload(input: {
     nextCalibrationDate: input.nextCalibrationDate,
     site: input.site,
     fluid: input.fluid,
+    productDensity: input.productDensity,
+    productTemperature: input.productTemperature,
     ambientTemp: input.ambientTemp,
     humidity: input.humidity,
     pressure: input.pressure,
@@ -509,6 +534,12 @@ export function CalibEditor({
   );
   const [site, setSite] = useState(text(initial.site));
   const [fluid, setFluid] = useState(text(initial.fluid));
+  const [productDensity, setProductDensity] = useState(
+    () => productMeasuresFromInitial(initial).productDensity,
+  );
+  const [productTemperature, setProductTemperature] = useState(
+    () => productMeasuresFromInitial(initial).productTemperature,
+  );
   const [ambientTemp, setAmbientTemp] = useState(text(initial.ambientTemp));
   const [humidity, setHumidity] = useState(text(initial.humidity));
   const [pressure, setPressure] = useState(text(initial.pressure));
@@ -608,6 +639,8 @@ export function CalibEditor({
         nextCalibrationDate,
         site,
         fluid,
+        productDensity,
+        productTemperature,
         ambientTemp,
         humidity,
         pressure,
@@ -641,6 +674,8 @@ export function CalibEditor({
       nextCalibrationDate,
       site,
       fluid,
+      productDensity,
+      productTemperature,
       ambientTemp,
       humidity,
       pressure,
@@ -988,16 +1023,40 @@ export function CalibEditor({
             />
           </label>
           {volumetric ? (
-            <label className="block text-sm">
-              <span className="text-[11px] uppercase tracking-wide text-navy/45">
-                Fluido
-              </span>
-              <input
-                value={fluid}
-                onChange={(e) => setFluid(e.target.value)}
-                className={inputClass}
-              />
-            </label>
+            <>
+              <label className="block text-sm">
+                <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                  Fluido
+                </span>
+                <input
+                  value={fluid}
+                  onChange={(e) => setFluid(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                  Densidade do produto (ρ)
+                </span>
+                <input
+                  value={productDensity}
+                  onChange={(e) => setProductDensity(e.target.value)}
+                  className={inputClass}
+                  placeholder="Uma vez na calibração"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                  Temperatura do produto (T)
+                </span>
+                <input
+                  value={productTemperature}
+                  onChange={(e) => setProductTemperature(e.target.value)}
+                  className={inputClass}
+                  placeholder="Uma vez na calibração"
+                />
+              </label>
+            </>
           ) : (
             <label className="block text-sm">
               <span className="text-[11px] uppercase tracking-wide text-navy/45">
@@ -1372,9 +1431,9 @@ export function CalibEditor({
                     return (
                       <div
                         key={run.id}
-                        className="grid gap-2 rounded-2xl border border-navy/10 bg-paper/50 p-3 md:grid-cols-6"
+                        className="grid gap-2 rounded-2xl border border-navy/10 bg-paper/50 p-3 md:grid-cols-4"
                       >
-                        <label className="block text-xs md:col-span-1">
+                        <label className="block text-xs">
                           <span className="text-navy/45">Padrão</span>
                           <input
                             value={run.standardVolume}
@@ -1386,37 +1445,13 @@ export function CalibEditor({
                             className={inputClass}
                           />
                         </label>
-                        <label className="block text-xs md:col-span-1">
+                        <label className="block text-xs">
                           <span className="text-navy/45">Instrumento</span>
                           <input
                             value={run.objectVolume}
                             onChange={(e) =>
                               updateRun(pointIndex, runIndex, {
                                 objectVolume: e.target.value,
-                              })
-                            }
-                            className={inputClass}
-                          />
-                        </label>
-                        <label className="block text-xs">
-                          <span className="text-navy/45">ρ</span>
-                          <input
-                            value={run.density}
-                            onChange={(e) =>
-                              updateRun(pointIndex, runIndex, {
-                                density: e.target.value,
-                              })
-                            }
-                            className={inputClass}
-                          />
-                        </label>
-                        <label className="block text-xs">
-                          <span className="text-navy/45">T</span>
-                          <input
-                            value={run.temperature}
-                            onChange={(e) =>
-                              updateRun(pointIndex, runIndex, {
-                                temperature: e.target.value,
                               })
                             }
                             className={inputClass}
