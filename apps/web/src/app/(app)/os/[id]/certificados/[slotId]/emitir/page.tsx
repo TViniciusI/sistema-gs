@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { OpenSlotCalibButton } from "@/components/certificados/open-slot-calib-button";
 import { CertificadoViewer } from "@/components/certificados/certificado-viewer";
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import {
@@ -83,9 +84,6 @@ export default async function OsCertificadoEmitirPage({
   const workbench = buildCalibrationWorkbench(calibration?.raw);
 
   if (!row.hasCalibration || !calibration || !workbench.hasAny) {
-    const calibHref = jobId
-      ? `/calibracao/${encodeURIComponent(jobId)}`
-      : backHref;
     return (
       <div className="space-y-6">
         <PrintToolbar title={`Certificado ${number} · OS GS ${os.number}`} />
@@ -95,16 +93,24 @@ export default async function OsCertificadoEmitirPage({
           </p>
           <p className="mx-auto mt-2 max-w-lg text-sm text-navy/60">
             O número {number || "deste slot"} já está na OS, mas sem pontos /
-            resultados na planilha a emissão não monta o PDF. Preencha a
-            calibração (app GS Campo ou bancada) e volte aqui.
+            resultados a emissão não monta o PDF. Preencha no escritório — sem
+            precisar do app.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href={calibHref}
-              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
-            >
-              {jobId ? "Abrir calibração" : "Ver detalhe / bancada"}
-            </Link>
+            {jobId ? (
+              <Link
+                href={`/calibracao/${encodeURIComponent(jobId)}`}
+                className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+              >
+                Abrir calibração
+              </Link>
+            ) : (
+              <OpenSlotCalibButton
+                osId={os.id}
+                slotId={slot.id}
+                label="Criar e preencher calibração"
+              />
+            )}
             <Link
               href={backHref}
               className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"

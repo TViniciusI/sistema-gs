@@ -23,6 +23,11 @@ export async function saveCalibracaoAction(input: {
     revalidatePath("/calibracao");
     revalidatePath(`/calibracao/${result.id}`);
     revalidatePath("/certificados");
+    const osId = String(input.payload.osId || "").trim();
+    if (osId) {
+      revalidatePath(`/os/${osId}`);
+      revalidatePath(`/os/${osId}/certificados`);
+    }
   }
   return result;
 }

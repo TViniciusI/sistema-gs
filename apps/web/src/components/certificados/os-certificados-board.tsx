@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { OpenSlotCalibButton } from "@/components/certificados/open-slot-calib-button";
 import { kindLabel } from "@/lib/campo-data/kind-labels";
 import { tagKey } from "@/lib/campo-data/os-catalog-check";
 
@@ -333,7 +334,14 @@ export function OsCertificadosBoard({
                     >
                       Abrir calibração
                     </Link>
-                  ) : null}
+                  ) : (
+                    <OpenSlotCalibButton
+                      osId={osId}
+                      slotId={item.slotId}
+                      label="Preencher calibração"
+                      className="rounded-xl border border-navy/12 bg-white px-3.5 py-2 text-xs font-medium text-navy hover:border-brass/40 disabled:opacity-60"
+                    />
+                  )}
                 </div>
               </article>
             );

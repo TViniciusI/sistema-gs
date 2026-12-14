@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalibWorkbenchView } from "@/components/calibracao/calib-workbench";
+import { OpenSlotCalibButton } from "@/components/certificados/open-slot-calib-button";
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import { PageHeader, StatusPill } from "@/components/ui";
 import {
   buildCalibrationWorkbench,
-  campoAppUrl,
   certificatesForOs,
   getCampoCalibration,
   getCampoOrder,
@@ -84,7 +84,7 @@ export default async function OsCertificadoDetailPage({
               ? publicCert.kindLabel
               : row.hasCalibration
                 ? "Calibração na planilha — consulta pública indisponível no momento."
-                : "Slot da OS ainda sem calibração preenchida no GS Campo."
+                : "Sem calibração ainda — preencha no escritório pela bancada."
           }
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -116,14 +116,20 @@ export default async function OsCertificadoDetailPage({
               >
                 Emitir certificado
               </Link>
-              <a
-                href={campoAppUrl()}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
-              >
-                Abrir no Campo ↗
-              </a>
+              {!row.hasCalibration || !jobId ? (
+                <OpenSlotCalibButton
+                  osId={os.id}
+                  slotId={slot.id}
+                  label="Preencher calibração"
+                />
+              ) : (
+                <Link
+                  href={`/calibracao/${encodeURIComponent(jobId)}`}
+                  className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+                >
+                  Abrir calibração
+                </Link>
+              )}
             </div>
           }
         />
@@ -133,7 +139,7 @@ export default async function OsCertificadoDetailPage({
         title={`Certificado ${slot.certificateNumber || ""} · OS GS ${os.number}`}
       />
 
-      {!row.hasCalibration ? (
+      {!row.hasCalibration || !job ? (
         <section className="print-sheet rounded-3xl border border-navy/10 bg-white p-6 md:p-8">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">
             OS GS {os.number}
@@ -142,10 +148,16 @@ export default async function OsCertificadoDetailPage({
             {slot.certificateNumber || "Sem número"}
           </h2>
           <p className="mt-3 text-sm leading-6 text-navy/60">
-            Este número existe na OS no app, mas ainda não há calibração
-            sincronizada na planilha. Preencha o certificado no GS Campo e
-            sincronize para aparecer aqui e na consulta pública.
+            Este certificado ainda não tem calibração na planilha. Preencha
+            direto no escritório — não precisa abrir o app GS Campo.
           </p>
+          <div className="mt-5">
+            <OpenSlotCalibButton
+              osId={os.id}
+              slotId={slot.id}
+              label="Criar e preencher calibração"
+            />
+          </div>
           <dl className="mt-6 grid gap-4 sm:grid-cols-2">
             <Field label="Tipo" value={kindLabel(slot.kind)} />
             <Field label="Cliente" value={os.clientName} />

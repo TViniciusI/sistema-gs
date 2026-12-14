@@ -9,7 +9,6 @@ import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import { PageHeader } from "@/components/ui";
 import { getProfile } from "@/lib/auth";
 import {
-  campoAppUrl,
   certificatesForOs,
   getCampoOrder,
   groupCertificatesByKind,
@@ -115,14 +114,12 @@ export default async function OsCertificadosPage({
             >
               Livro
             </Link>
-            <a
-              href={campoAppUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
+            <Link
+              href="/calibracao"
+              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
             >
-              Preencher no GS Campo ↗
-            </a>
+              Calibrações
+            </Link>
           </div>
         }
       />
@@ -135,9 +132,9 @@ export default async function OsCertificadosPage({
           Por tipo · status · PDF
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-navy/60">
-          Use os chips de tipo para focar (vazão, temperatura, densidade…). O PDF
-          oficial continua sendo o gerado no GS Campo e salvo no Drive; aqui
-          você acompanha número, instrumento, datas e abre a bancada.
+          Use os chips de tipo para focar (vazão, temperatura, densidade…). Nos
+          slots sem calibração, use <strong>Preencher calibração</strong> na
+          bancada do escritório — sem precisar abrir o app.
         </p>
       </section>
 
