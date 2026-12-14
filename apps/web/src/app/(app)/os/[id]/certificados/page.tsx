@@ -18,6 +18,10 @@ import {
   resolveCampoOsNumber,
   stripDevTestPersonNames,
 } from "@/lib/campo-data";
+import {
+  certificateCalibrationDate,
+  nextCalibrationDateFrom,
+} from "@/lib/certificado/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -170,8 +174,18 @@ export default async function OsCertificadosPage({
               // PDFs oficiais ficam no painel Drive (lazy); grade não espera listosdrive.
               hasPdf: false,
               pdfUrl: "",
-              calibrationDate: text(raw.calibrationDate),
-              nextCalibrationDate: text(raw.nextCalibrationDate),
+              calibrationDate: certificateCalibrationDate(
+                text(raw.calibrationDate),
+                text(slotRaw.labelDate) || slot.labelDate,
+              ),
+              nextCalibrationDate:
+                text(raw.nextCalibrationDate) ||
+                nextCalibrationDateFrom(
+                  certificateCalibrationDate(
+                    text(raw.calibrationDate),
+                    text(slotRaw.labelDate) || slot.labelDate,
+                  ),
+                ),
               technicianName: stripDevTestPersonNames(
                 text(raw.technicianName) || text(raw.fieldTechnicianName),
               ),

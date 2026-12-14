@@ -15,6 +15,10 @@ import {
   publicCertUrl,
   resolveCampoOsNumber,
 } from "@/lib/campo-data";
+import {
+  certificateCalibrationDate,
+  nextCalibrationDateFrom,
+} from "@/lib/certificado/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +76,17 @@ export default async function OsCertificadoDetailPage({
     osId: os.id,
   });
   const workbench = buildCalibrationWorkbench(job?.raw);
+  // Overlay: data do adesivo na ficha quando o cert público ainda não a tem.
+  const displayCalibrationDate = certificateCalibrationDate(
+    publicCert?.calibrationDate ||
+      String(job?.raw?.calibrationDate ?? "") ||
+      "",
+    slot.labelDate,
+  );
+  const displayNextCalibrationDate =
+    publicCert?.nextCalibrationDate?.trim() ||
+    nextCalibrationDateFrom(displayCalibrationDate) ||
+    "";
 
   return (
     <div className="space-y-6">
@@ -187,7 +202,7 @@ export default async function OsCertificadoDetailPage({
                   Calibrado em
                 </p>
                 <p className="mt-1 font-serif text-xl text-navy">
-                  {publicCert.calibrationDate || "—"}
+                  {displayCalibrationDate || "—"}
                 </p>
               </div>
               <div className="rounded-2xl bg-paper px-4 py-3">
@@ -195,7 +210,7 @@ export default async function OsCertificadoDetailPage({
                   Próxima calibração
                 </p>
                 <p className="mt-1 font-serif text-xl text-navy">
-                  {publicCert.nextCalibrationDate || "—"}
+                  {displayNextCalibrationDate || "—"}
                 </p>
               </div>
             </div>

@@ -153,7 +153,19 @@ export default async function OsCertificadoEmitirPage({
     ? Object.fromEntries(
         Object.entries(slotRaw).map(([key, value]) => [key, text(value)]),
       )
-    : null;
+    : {
+        id: slot.id,
+        certificateNumber: slot.certificateNumber,
+        equipmentTag: slot.equipmentTag,
+        serialNumber: slot.serialNumber,
+        installLocation: slot.installLocation,
+        kind: slot.kind,
+        jobId: slot.jobId,
+        labelDate: slot.labelDate,
+      };
+  if (slotMap && !slotMap.labelDate?.trim() && slot.labelDate.trim()) {
+    slotMap.labelDate = slot.labelDate.trim();
+  }
 
   const job = enrichFluidFromCatalog(
     prepareCertificateJob(rawJob, slotMap, client),
@@ -162,6 +174,7 @@ export default async function OsCertificadoEmitirPage({
 
   const meta = {
     number: job.number.trim() || job.id,
+    // prepareCertificateJob já prioriza slot.labelDate (data do adesivo).
     date: job.calibrationDate.trim() || dateBr(job.createdAt),
     issued: dateBr(job.updatedAt ?? job.createdAt),
   };

@@ -156,7 +156,12 @@ export async function loadLivroBookCertsAction(osId: string): Promise<{
           installLocation: slot.installLocation,
           kind: slot.kind,
           jobId: slot.jobId,
+          // Fallback: data do adesivo salva no slot tipado da OS.
+          labelDate: slot.labelDate,
         };
+    if (slotMap && !slotMap.labelDate?.trim() && slot.labelDate.trim()) {
+      slotMap.labelDate = slot.labelDate.trim();
+    }
 
     const job: CalibrationJob = enrichFluidFromCatalog(
       prepareCertificateJob(rawJob, slotMap, client),

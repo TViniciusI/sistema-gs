@@ -19,6 +19,10 @@ import {
   slotJobResolver,
 } from "@/lib/campo-data";
 import { bumpCampoCache, CAMPO_TAGS } from "@/lib/campo-data/cache";
+import {
+  certificateCalibrationDate,
+  nextCalibrationDateFrom,
+} from "@/lib/certificado/dates";
 
 function text(value: unknown) {
   return String(value ?? "").trim();
@@ -146,8 +150,20 @@ export async function createOrOpenCalibFromSlotAction(input: {
     workingPrinciple: text(rawSlot.workingPrinciple),
     fluid: text(rawSlot.product) || text(rawSlot.fluid),
     technicianName,
-    calibrationDate: todayIsoSp(),
-    nextCalibrationDate: "",
+    // Prioriza a data que o técnico colocou no adesivo (labelDate).
+    calibrationDate:
+      certificateCalibrationDate(
+        "",
+        slotLite.labelDate || text(rawSlot.labelDate),
+        todayIsoSp(),
+      ) || todayIsoSp(),
+    nextCalibrationDate: nextCalibrationDateFrom(
+      certificateCalibrationDate(
+        "",
+        slotLite.labelDate || text(rawSlot.labelDate),
+        todayIsoSp(),
+      ) || todayIsoSp(),
+    ),
     ambientTemp: "",
     humidity: "",
     pressure: "",
