@@ -33,6 +33,40 @@ async function officeActorFields(): Promise<Record<string, string>> {
   }
 }
 
+async function gateGetOnce(
+  url: string,
+  timeoutMs: number,
+): Promise<{ payload: Record<string, unknown> | null; elapsedMs: number }> {
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      cache: "no-store",
+      signal: controller.signal,
+      headers: { Accept: "application/json, text/plain, */*" },
+    });
+    const text = (await res.text()).trim();
+    if (!text || text.startsWith("<")) {
+      return { payload: null, elapsedMs: Date.now() - started };
+    }
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== "object") {
+      return { payload: null, elapsedMs: Date.now() - started };
+    }
+    return {
+      payload: parsed as Record<string, unknown>,
+      elapsedMs: Date.now() - started,
+    };
+  } catch {
+    return { payload: null, elapsedMs: Date.now() - started };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function gateGet(
   params: Record<string, string>,
   options?: { timeoutMs?: number; withToken?: boolean },
@@ -48,27 +82,16 @@ export async function gateGet(
   }
   url.searchParams.set("appBuild", appBuild());
 
-  const timeoutMs = options?.timeoutMs ?? 60_000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url.toString(), {
-      method: "GET",
-      redirect: "follow",
-      cache: "no-store",
-      signal: controller.signal,
-      headers: { Accept: "application/json, text/plain, */*" },
-    });
-    const text = (await res.text()).trim();
-    if (!text || text.startsWith("<")) return null;
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Listas leves: 30s. Detalhe (getos/getcalib): quem chama sobe o timeout.
+  const timeoutMs = options?.timeoutMs ?? 30_000;
+  const href = url.toString();
+  const first = await gateGetOnce(href, timeoutMs);
+  if (first.payload) return first.payload;
+  // Falha rápida (HTML de cota/lock) → uma nova tentativa. Timeout longo não.
+  if (first.elapsedMs >= 8_000) return null;
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const second = await gateGetOnce(href, timeoutMs);
+  return second.payload;
 }
 
 /** Apps Script aceita POST text/plain JSON (como o app nativo). */

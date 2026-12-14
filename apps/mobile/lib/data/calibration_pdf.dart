@@ -4,7 +4,10 @@ import 'dart:ui' show Offset;
 
 import 'package:gs_mobile/data/calibration_catalog.dart';
 import 'package:gs_mobile/data/calibration_label_pdf.dart'
-    show calibrationLabelQrUrl;
+    show
+        calibrationLabelDate,
+        calibrationLabelQrUrl,
+        nextCalibrationDateLabel;
 import 'package:gs_mobile/data/calibration_math.dart';
 import 'package:gs_mobile/data/calibration_models.dart';
 import 'package:gs_mobile/data/client_store.dart';
@@ -880,6 +883,20 @@ OsCalibrationSlot? slotLinkedToCalibrationJob(CalibrationJob job) {
 CalibrationJob prepareCertificateJob(CalibrationJob job) {
   final slot = slotLinkedToCalibrationJob(job);
   var next = calibrationJobForCertificatePrint(job, slot: slot);
+  // Data do adesivo (labelDate) vence a data do job no PDF do certificado.
+  final labelDate = slot?.labelDate.trim() ?? '';
+  if (labelDate.isNotEmpty) {
+    final date = calibrationLabelDate(next, slot: slot);
+    if (date.isNotEmpty) {
+      final nextDate = next.nextCalibrationDate.trim().isNotEmpty
+          ? next.nextCalibrationDate.trim()
+          : nextCalibrationDateLabel(date);
+      next = next.copyWith(
+        calibrationDate: date,
+        nextCalibrationDate: nextDate,
+      );
+    }
+  }
   final client = ClientStore.instance.byId(next.clientId) ??
       ClientStore.instance.findMatch(
         cnpj: next.clientCnpj,

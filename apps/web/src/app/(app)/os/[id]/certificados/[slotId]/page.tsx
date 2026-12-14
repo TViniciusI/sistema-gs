@@ -1,22 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalibWorkbenchView } from "@/components/calibracao/calib-workbench";
+import { OpenSlotCalibButton } from "@/components/certificados/open-slot-calib-button";
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import { PageHeader, StatusPill } from "@/components/ui";
 import {
   buildCalibrationWorkbench,
-  campoAppUrl,
   certificatesForOs,
-  findDriveCertForNumber,
   getCampoCalibration,
   getCampoOrder,
   getCampoPublicCertificate,
   kindLabel,
   listCampoCalibrations,
-  listCampoOsDriveFiles,
   publicCertUrl,
   resolveCampoOsNumber,
 } from "@/lib/campo-data";
+import {
+  certificateCalibrationDate,
+  nextCalibrationDateFrom,
+} from "@/lib/certificado/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -39,17 +41,12 @@ export default async function OsCertificadoDetailPage({
   params: Promise<{ id: string; slotId: string }>;
 }) {
   const { id, slotId } = await params;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, calibrations, drivePrefetch] = await Promise.all([
+  void resolveCampoOsNumber(id);
+  const [os, calibrations] = await Promise.all([
     getCampoOrder(id),
     listCampoCalibrations(),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
   ]);
   if (!os) notFound();
-  const listing =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
 
   const rows = certificatesForOs(os, calibrations);
   const row =
@@ -78,11 +75,18 @@ export default async function OsCertificadoDetailPage({
     jobId: job?.id || slot.jobId,
     osId: os.id,
   });
-  const drivePdf = findDriveCertForNumber(
-    listing.files,
-    slot.certificateNumber || job?.number || "",
-  );
   const workbench = buildCalibrationWorkbench(job?.raw);
+  // Overlay: data do adesivo na ficha quando o cert público ainda não a tem.
+  const displayCalibrationDate = certificateCalibrationDate(
+    publicCert?.calibrationDate ||
+      String(job?.raw?.calibrationDate ?? "") ||
+      "",
+    slot.labelDate,
+  );
+  const displayNextCalibrationDate =
+    publicCert?.nextCalibrationDate?.trim() ||
+    nextCalibrationDateFrom(displayCalibrationDate) ||
+    "";
 
   return (
     <div className="space-y-6">
@@ -95,7 +99,7 @@ export default async function OsCertificadoDetailPage({
               ? publicCert.kindLabel
               : row.hasCalibration
                 ? "Calibração na planilha — consulta pública indisponível no momento."
-                : "Slot da OS ainda sem calibração preenchida no GS Campo."
+                : "Sem calibração ainda — preencha no escritório pela bancada."
           }
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -115,38 +119,32 @@ export default async function OsCertificadoDetailPage({
                       : "neutral"
                 }
               />
-              {drivePdf ? (
-                <a
-                  href={drivePdf.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
-                >
-                  PDF Drive ↗
-                </a>
-              ) : null}
               <Link
                 href={`/os/${os.id}/certificados?kind=${encodeURIComponent(slot.kind)}`}
                 className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
               >
                 Voltar
               </Link>
-              {row.hasCalibration ? (
-                <Link
-                  href={`/os/${os.id}/certificados/${encodeURIComponent(slot.id)}/emitir`}
-                  className="rounded-xl border border-brass bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
-                >
-                  Emitir certificado
-                </Link>
-              ) : null}
-              <a
-                href={campoAppUrl()}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
+              <Link
+                href={`/os/${os.id}/certificados/${encodeURIComponent(slot.id)}/emitir`}
+                className="rounded-xl border border-brass bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
               >
-                Abrir no Campo ↗
-              </a>
+                Emitir certificado
+              </Link>
+              {!row.hasCalibration || !jobId ? (
+                <OpenSlotCalibButton
+                  osId={os.id}
+                  slotId={slot.id}
+                  label="Preencher calibração"
+                />
+              ) : (
+                <Link
+                  href={`/calibracao/${encodeURIComponent(jobId)}`}
+                  className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+                >
+                  Abrir calibração
+                </Link>
+              )}
             </div>
           }
         />
@@ -156,7 +154,7 @@ export default async function OsCertificadoDetailPage({
         title={`Certificado ${slot.certificateNumber || ""} · OS GS ${os.number}`}
       />
 
-      {!row.hasCalibration ? (
+      {!row.hasCalibration || !job ? (
         <section className="print-sheet rounded-3xl border border-navy/10 bg-white p-6 md:p-8">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">
             OS GS {os.number}
@@ -165,10 +163,16 @@ export default async function OsCertificadoDetailPage({
             {slot.certificateNumber || "Sem número"}
           </h2>
           <p className="mt-3 text-sm leading-6 text-navy/60">
-            Este número existe na OS no app, mas ainda não há calibração
-            sincronizada na planilha. Preencha o certificado no GS Campo e
-            sincronize para aparecer aqui e na consulta pública.
+            Este certificado ainda não tem calibração na planilha. Preencha
+            direto no escritório — não precisa abrir o app GS Campo.
           </p>
+          <div className="mt-5">
+            <OpenSlotCalibButton
+              osId={os.id}
+              slotId={slot.id}
+              label="Criar e preencher calibração"
+            />
+          </div>
           <dl className="mt-6 grid gap-4 sm:grid-cols-2">
             <Field label="Tipo" value={kindLabel(slot.kind)} />
             <Field label="Cliente" value={os.clientName} />
@@ -198,7 +202,7 @@ export default async function OsCertificadoDetailPage({
                   Calibrado em
                 </p>
                 <p className="mt-1 font-serif text-xl text-navy">
-                  {publicCert.calibrationDate || "—"}
+                  {displayCalibrationDate || "—"}
                 </p>
               </div>
               <div className="rounded-2xl bg-paper px-4 py-3">
@@ -206,7 +210,7 @@ export default async function OsCertificadoDetailPage({
                   Próxima calibração
                 </p>
                 <p className="mt-1 font-serif text-xl text-navy">
-                  {publicCert.nextCalibrationDate || "—"}
+                  {displayNextCalibrationDate || "—"}
                 </p>
               </div>
             </div>

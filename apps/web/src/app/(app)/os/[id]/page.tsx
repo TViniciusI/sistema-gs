@@ -5,16 +5,12 @@ import { OsMailForm } from "@/components/os/os-mail-form";
 import { OsStatusActions } from "@/components/os/os-status-actions";
 import { PageHeader, Panel, StatusPill } from "@/components/ui";
 import { ChangeMeta } from "@/components/ui/change-meta";
-import { OsDrivePanel } from "@/components/os/os-drive-panel";
+import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import {
   campoAppUrl,
-  certificatesForOs,
-  driveFilesByKind,
-  getCampoDriveStatus,
+  certificatesForOsLight,
   getCampoOrder,
   groupCertificatesByKind,
-  listCampoCalibrations,
-  listCampoOsDriveFiles,
   parseOsRdos,
   resolveCampoOsNumber,
 } from "@/lib/campo-data";
@@ -35,23 +31,15 @@ export default async function OsDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, drive, calibrations, drivePrefetch] = await Promise.all([
-    getCampoOrder(id),
-    getCampoDriveStatus(),
-    listCampoCalibrations(),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
-  ]);
+  void resolveCampoOsNumber(id);
+  // Sem listcalib no hub — slots da OS bastam para o resumo; Drive é lazy.
+  const os = await getCampoOrder(id);
   if (!os) notFound();
-  const driveListing =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
 
   const rdo = (
     os.raw.rdo && typeof os.raw.rdo === "object" ? os.raw.rdo : {}
   ) as Record<string, unknown>;
-  const certRows = certificatesForOs(os, calibrations);
+  const certRows = certificatesForOsLight(os);
   const rdos = parseOsRdos(os);
   const groups = groupCertificatesByKind(certRows);
   const slotsCount = certRows.length;
@@ -158,8 +146,8 @@ export default async function OsDetailPage({
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        <OsDrivePanel
-          listing={driveListing}
+        <LazyOsDrivePanel
+          osNumber={os.number}
           variant="summary"
           docsHref={`/os/${os.id}/documentos`}
         />
@@ -179,7 +167,6 @@ export default async function OsDetailPage({
               osId={os.id}
               hasSlots={slotsCount > 0}
               hasRdos={rdos.length > 0}
-              driveUrl={driveListing.folderUrl || drive.folderUrl}
               campoUrl={campoAppUrl()}
               showHubLink={false}
             />
@@ -263,24 +250,14 @@ export default async function OsDetailPage({
         <OsMailForm
           osId={os.id}
           osNumber={os.number}
-          defaultBody={(() => {
-            const fileGroups = driveFilesByKind(driveListing.files);
-            const lines = [
-              `Documentos da OS GS ${os.number} — ${os.clientName || ""}.`,
-              "",
-              driveListing.folderUrl
-                ? `Pasta da OS: ${driveListing.folderUrl}`
-                : "",
-              ...fileGroups.rdos.map((f) => `RDO: ${f.name}\n${f.url}`),
-              ...fileGroups.certificates
-                .slice(0, 20)
-                .map((f) => `Certificado: ${f.name}\n${f.url}`),
-              ...fileGroups.books.map((f) => `Book: ${f.name}\n${f.url}`),
-              "",
-              "GS Soluções Técnicas",
-            ].filter(Boolean);
-            return lines.join("\n");
-          })()}
+          defaultBody={[
+            `Documentos da OS GS ${os.number} — ${os.clientName || ""}.`,
+            "",
+            "Os links dos PDFs oficiais ficam na pasta da OS no Google Drive",
+            "(abra Documentos da OS para copiar).",
+            "",
+            "GS Soluções Técnicas",
+          ].join("\n")}
         />
       </Panel>
     </div>

@@ -1,3 +1,4 @@
+import { certificateCalibrationDate } from "./dates";
 import { jsonText, type CalibrationJob } from "./job";
 
 /**
@@ -727,6 +728,16 @@ export function prepareCertificateJob(
   client: CertClient | null,
 ): CalibrationJob {
   let next = jobForCertificatePrint(original, slot, client);
+  // Data do adesivo (labelDate) vence a data do job no PDF do certificado.
+  const labelDate = (slot?.labelDate ?? "").trim();
+  if (labelDate) {
+    const date = certificateCalibrationDate(
+      next.calibrationDate,
+      labelDate,
+      "",
+    );
+    if (date) next = { ...next, calibrationDate: date };
+  }
   if (client && !next.serviceRequester.trim() && client.requester.trim()) {
     next = { ...next, serviceRequester: client.requester.trim() };
   }

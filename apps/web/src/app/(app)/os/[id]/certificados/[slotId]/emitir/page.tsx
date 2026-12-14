@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { OpenSlotCalibButton } from "@/components/certificados/open-slot-calib-button";
 import { CertificadoViewer } from "@/components/certificados/certificado-viewer";
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import {
@@ -88,17 +89,35 @@ export default async function OsCertificadoEmitirPage({
         <PrintToolbar title={`Certificado ${number} · OS GS ${os.number}`} />
         <section className="no-print rounded-3xl border border-dashed border-navy/15 bg-white px-6 py-14 text-center">
           <p className="font-serif text-xl text-navy">
-            Certificado sem calibração preenchida
+            Ainda falta a calibração deste certificado
           </p>
-          <p className="mt-2 text-sm text-navy/60">
-            Preencha e finalize a calibração no GS Campo para liberar a emissão.
+          <p className="mx-auto mt-2 max-w-lg text-sm text-navy/60">
+            O número {number || "deste slot"} já está na OS, mas sem pontos /
+            resultados a emissão não monta o PDF. Preencha no escritório — sem
+            precisar do app.
           </p>
-          <Link
-            href={backHref}
-            className="mt-6 inline-flex text-sm font-semibold text-navy hover:text-navy-2"
-          >
-            ← Voltar ao certificado
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {jobId ? (
+              <Link
+                href={`/calibracao/${encodeURIComponent(jobId)}`}
+                className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+              >
+                Abrir calibração
+              </Link>
+            ) : (
+              <OpenSlotCalibButton
+                osId={os.id}
+                slotId={slot.id}
+                label="Criar e preencher calibração"
+              />
+            )}
+            <Link
+              href={backHref}
+              className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-medium text-navy hover:bg-paper"
+            >
+              ← Voltar ao certificado
+            </Link>
+          </div>
         </section>
       </div>
     );
@@ -134,7 +153,19 @@ export default async function OsCertificadoEmitirPage({
     ? Object.fromEntries(
         Object.entries(slotRaw).map(([key, value]) => [key, text(value)]),
       )
-    : null;
+    : {
+        id: slot.id,
+        certificateNumber: slot.certificateNumber,
+        equipmentTag: slot.equipmentTag,
+        serialNumber: slot.serialNumber,
+        installLocation: slot.installLocation,
+        kind: slot.kind,
+        jobId: slot.jobId,
+        labelDate: slot.labelDate,
+      };
+  if (slotMap && !slotMap.labelDate?.trim() && slot.labelDate.trim()) {
+    slotMap.labelDate = slot.labelDate.trim();
+  }
 
   const job = enrichFluidFromCatalog(
     prepareCertificateJob(rawJob, slotMap, client),
@@ -143,6 +174,7 @@ export default async function OsCertificadoEmitirPage({
 
   const meta = {
     number: job.number.trim() || job.id,
+    // prepareCertificateJob já prioriza slot.labelDate (data do adesivo).
     date: job.calibrationDate.trim() || dateBr(job.createdAt),
     issued: dateBr(job.updatedAt ?? job.createdAt),
   };

@@ -5,22 +5,23 @@ import {
   type CatalogAlertItem,
 } from "@/components/certificados/os-catalog-alert";
 import { OsCertificadosBoard } from "@/components/certificados/os-certificados-board";
-import { OsDrivePanel } from "@/components/os/os-drive-panel";
+import { LazyOsDrivePanel } from "@/components/os/lazy-os-drive-panel";
 import { PageHeader } from "@/components/ui";
 import { getProfile } from "@/lib/auth";
 import {
-  campoAppUrl,
   certificatesForOs,
-  findDriveCertForNumber,
   getCampoOrder,
   groupCertificatesByKind,
   listCampoCalibrations,
-  listCampoOsDriveFiles,
   loadOsCatalogCheck,
   rawOsSlots,
   resolveCampoOsNumber,
   stripDevTestPersonNames,
 } from "@/lib/campo-data";
+import {
+  certificateCalibrationDate,
+  nextCalibrationDateFrom,
+} from "@/lib/certificado/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -37,17 +38,13 @@ export default async function OsCertificadosPage({
 }) {
   const { id } = await params;
   const { kind: kindFilter } = await searchParams;
-  const osNumber = await resolveCampoOsNumber(id);
-  const [os, calibrations, drivePrefetch] = await Promise.all([
+  void resolveCampoOsNumber(id);
+  // Drive em segundo plano — listosdrive não bloqueia a grade de certificados.
+  const [os, calibrations] = await Promise.all([
     getCampoOrder(id),
     listCampoCalibrations(),
-    osNumber
-      ? listCampoOsDriveFiles(osNumber)
-      : Promise.resolve(null),
   ]);
   if (!os) notFound();
-  const driveListing =
-    drivePrefetch ?? (await listCampoOsDriveFiles(os.number));
 
   const rows = certificatesForOs(os, calibrations);
   const groups = groupCertificatesByKind(rows);
@@ -121,14 +118,12 @@ export default async function OsCertificadosPage({
             >
               Livro
             </Link>
-            <a
-              href={campoAppUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-paper hover:bg-navy-2"
+            <Link
+              href="/calibracao"
+              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
             >
-              Preencher no GS Campo ↗
-            </a>
+              Calibrações
+            </Link>
           </div>
         }
       />
@@ -141,15 +136,15 @@ export default async function OsCertificadosPage({
           Por tipo · status · PDF
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-navy/60">
-          Use os chips de tipo para focar (vazão, temperatura, densidade…). O PDF
-          oficial continua sendo o gerado no GS Campo e salvo no Drive; aqui
-          você acompanha número, instrumento, datas e abre a bancada.
+          Use os chips de tipo para focar (vazão, temperatura, densidade…). Nos
+          slots sem calibração, use <strong>Preencher calibração</strong> na
+          bancada do escritório — sem precisar abrir o app.
         </p>
       </section>
 
       <OsCatalogAlert osId={os.id} items={alertItems} canFix={canFix} />
 
-      <OsDrivePanel listing={driveListing} focus="certificates" />
+      <LazyOsDrivePanel osNumber={os.number} focus="certificates" />
 
       <OsCertificadosBoard
         osId={os.id}
@@ -161,10 +156,6 @@ export default async function OsCertificadosPage({
           items: group.items.map((row) => {
             const slot = row.slot;
             const job = row.job;
-            const pdf = findDriveCertForNumber(
-              driveListing.files,
-              slot.certificateNumber || job?.number || "",
-            );
             const raw = (job?.raw || {}) as Record<string, unknown>;
             const slotRaw = rawById.get(slot.id) || {};
             const stale = staleById.get(slot.id);
@@ -180,14 +171,25 @@ export default async function OsCertificadosPage({
               installLocation: slot.installLocation || text(raw.site),
               jobStatus: job?.status || "",
               hasCalibration: row.hasCalibration,
-              hasPdf: Boolean(pdf),
-              pdfUrl: pdf?.url || "",
-              calibrationDate: text(raw.calibrationDate),
-              nextCalibrationDate: text(raw.nextCalibrationDate),
+              // PDFs oficiais ficam no painel Drive (lazy); grade não espera listosdrive.
+              hasPdf: false,
+              pdfUrl: "",
+              calibrationDate: certificateCalibrationDate(
+                text(raw.calibrationDate),
+                text(slotRaw.labelDate) || slot.labelDate,
+              ),
+              nextCalibrationDate:
+                text(raw.nextCalibrationDate) ||
+                nextCalibrationDateFrom(
+                  certificateCalibrationDate(
+                    text(raw.calibrationDate),
+                    text(slotRaw.labelDate) || slot.labelDate,
+                  ),
+                ),
               technicianName: stripDevTestPersonNames(
                 text(raw.technicianName) || text(raw.fieldTechnicianName),
               ),
-              jobId: job?.id || "",
+              jobId: job?.id || slot.jobId || text(slotRaw.jobId) || "",
               product: text(slotRaw.product) || text(raw.fluid),
               systemTag: text(slotRaw.systemTag) || text(raw.systemTag),
               presetTag: text(slotRaw.presetTag) || text(raw.presetTag),

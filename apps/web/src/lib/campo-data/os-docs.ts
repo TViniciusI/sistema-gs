@@ -336,12 +336,26 @@ export function certificatesForOs(
   const slots = parseOsCalibrationSlots(os);
   return slots.map((slot) => {
     const job = jobForSlot(slot, os, all);
+    // jobId no slot conta mesmo se a lista leve ainda não trouxe o job
+    // (cache / sync) — evita esconder "Emitir" / "Abrir calibração".
     return {
       slot,
       job,
-      hasCalibration: Boolean(job),
+      hasCalibration: Boolean(job) || Boolean(slot.jobId.trim()),
     };
   });
+}
+
+/**
+ * Sumário rápido da OS sem `listcalib` (só slots).
+ * `hasCalibration` = slot já aponta jobId — bom para hub/documentos/livro.
+ */
+export function certificatesForOsLight(os: CampoOrder): OsCertificateRow[] {
+  return parseOsCalibrationSlots(os).map((slot) => ({
+    slot,
+    job: null,
+    hasCalibration: Boolean(slot.jobId.trim()),
+  }));
 }
 
 export function calibrationsForOs(
