@@ -52,9 +52,17 @@ export function CalibWorkbenchView({ data }: { data: CalibWorkbench }) {
             label="Fluido"
             value={[
               data.fluid,
-              data.fluidDensity && `ρ ${data.fluidDensity}`,
+              data.fluidDensity && `cadastro ρ ${data.fluidDensity}`,
               data.fluidViscosity && `μ ${data.fluidViscosity}`,
-              data.productTemperature && `${data.productTemperature} °C`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+          <Field
+            label="Condições (ρ / T)"
+            value={[
+              data.productDensity && `ρ ${data.productDensity}`,
+              data.productTemperature && `T ${data.productTemperature}`,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -222,14 +230,12 @@ export function CalibWorkbenchView({ data }: { data: CalibWorkbench }) {
                 </p>
               ) : (
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-sm">
+                  <table className="w-full min-w-[480px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-navy/10 text-[11px] uppercase tracking-wide text-navy/45">
                         <th className="py-2 pr-3 font-medium">#</th>
                         <th className="py-2 pr-3 font-medium">Padrão</th>
                         <th className="py-2 pr-3 font-medium">Instrumento</th>
-                        <th className="py-2 pr-3 font-medium">ρ</th>
-                        <th className="py-2 pr-3 font-medium">T</th>
                         <th className="py-2 pr-3 font-medium">Mf</th>
                         <th className="py-2 font-medium">Erro %</th>
                       </tr>
@@ -246,12 +252,6 @@ export function CalibWorkbenchView({ data }: { data: CalibWorkbench }) {
                           </td>
                           <td className="py-2.5 pr-3">
                             {formatCalibNumber(run.objectVolume, 4)}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            {formatCalibNumber(run.density, 4)}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            {formatCalibNumber(run.temperature, 2)}
                           </td>
                           <td className="py-2.5 pr-3 font-semibold">
                             {formatCalibNumber(run.meterFactor, 6)}
