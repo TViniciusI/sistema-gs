@@ -1,4 +1,10 @@
-import { formatBrNumber } from "./math";
+import {
+  clampMeterFactorDigits,
+  DEFAULT_METER_FACTOR_DIGITS,
+  formatBrNumber,
+  parseBrNumber,
+  roundMeterFactor,
+} from "./math";
 
 export const GS_COMPANY = {
   address: "Av. Genmo Deodoro, 1893, Cremação, Belém/PA. CEP 66.040-140",
@@ -42,13 +48,26 @@ export function fmt(value: number | null | undefined, digits = 2): string {
   return formatBrNumber(value, digits);
 }
 
-export function fmtFactor(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "—";
-  let str = value.toFixed(6);
-  if (str.includes(".")) {
-    str = str.replace(/0+$/, "").replace(/\.$/, "");
+/** Formata Mf/fator com as casas da calibração (4 ou 5). */
+export function fmtFactor(
+  value: number | null | undefined,
+  digits: number = DEFAULT_METER_FACTOR_DIGITS,
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "—";
   }
-  return str.replace(".", ",");
+  const n = clampMeterFactorDigits(digits);
+  return formatBrNumber(roundMeterFactor(value, n), n);
+}
+
+/** Texto digitado do fator K → casas da calibração. */
+export function fmtFactorText(
+  raw: string,
+  digits: number = DEFAULT_METER_FACTOR_DIGITS,
+): string {
+  const value = parseBrNumber(raw);
+  if (value === null) return raw.trim() || "—";
+  return fmtFactor(value, digits);
 }
 
 export function pct(value: number | null | undefined): string {

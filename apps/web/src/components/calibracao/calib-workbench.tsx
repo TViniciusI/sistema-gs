@@ -203,18 +203,26 @@ export function CalibWorkbenchView({ data }: { data: CalibWorkbench }) {
                       ? "—"
                       : `${formatCalibNumber(point.flowRate, 2)} ${point.flowUnit}`}
                     {" · "}Mf antigo{" "}
-                    {formatCalibNumber(point.oldMeterFactor, 6)}
+                    {formatCalibNumber(
+                      point.oldMeterFactor,
+                      data.meterFactorDigits,
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-sm">
                   <span className="rounded-xl bg-paper px-3 py-1.5 text-navy/70">
-                    Mf médio {formatCalibNumber(point.meanMf, 6)}
+                    Mf médio{" "}
+                    {formatCalibNumber(point.meanMf, data.meterFactorDigits)}
                   </span>
                   <span className="rounded-xl bg-paper px-3 py-1.5 text-navy/70">
                     Rep. {formatPercent(point.repeatabilityPct, 3)}
                   </span>
                   <span className="rounded-xl bg-navy px-3 py-1.5 font-semibold text-brass">
-                    Novo {formatCalibNumber(point.suggestedFactor, 6)}
+                    Novo{" "}
+                    {formatCalibNumber(
+                      point.suggestedFactor,
+                      data.meterFactorDigits,
+                    )}
                   </span>
                   {point.conferenceRuns > 0 ? (
                     <span className="rounded-xl border border-navy/15 px-3 py-1.5 text-navy/55">
@@ -254,7 +262,10 @@ export function CalibWorkbenchView({ data }: { data: CalibWorkbench }) {
                             {formatCalibNumber(run.objectVolume, 4)}
                           </td>
                           <td className="py-2.5 pr-3 font-semibold">
-                            {formatCalibNumber(run.meterFactor, 6)}
+                            {formatCalibNumber(
+                              run.meterFactor,
+                              data.meterFactorDigits,
+                            )}
                           </td>
                           <td className="py-2.5">
                             {formatPercent(run.errorPct, 3)}

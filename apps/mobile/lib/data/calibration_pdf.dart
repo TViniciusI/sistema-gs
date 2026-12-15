@@ -1930,7 +1930,7 @@ pw.Widget _calibrationFactorBar(CalibrationJob job, {required bool found}) {
             for (final factor in factors)
               gsTableCell(_fmt(factor, digits: job.mfDigits)),
             gsTableCell(_fmt(mean, digits: job.mfDigits)),
-            if (showK) gsTableCell(kValue),
+            if (showK) gsTableCell(_fmtFactorText(kValue, digits: job.mfDigits)),
           ],
         ),
       ],
@@ -2126,8 +2126,10 @@ pw.Widget _genericTable(CalibrationJob job) {
                   digits: 2,
                 ),
               ),
-              if (showFactors) gsTableCell(_fmtFactor(row.oldFactor)),
-              if (showFactors) gsTableCell(_fmtFactor(row.newValue)),
+              if (showFactors)
+                gsTableCell(_fmtFactor(row.oldFactor, digits: job.mfDigits)),
+              if (showFactors)
+                gsTableCell(_fmtFactor(row.newValue, digits: job.mfDigits)),
               gsTableCell('${row.cycleCount}'),
             ],
           ),
@@ -2163,8 +2165,14 @@ pw.Widget _genericTable(CalibrationJob job) {
                 gsTableCell(_fmt(point.meanInstrument, digits: 2)),
                 gsTableCell(_fmt(point.meanError, digits: 3)),
                 gsTableCell(uDisplay),
-                if (showFactors) gsTableCell(_fmtFactor(point.oldFactor)),
-                if (showFactors) gsTableCell(_fmtFactor(point.newValue)),
+                if (showFactors)
+                  gsTableCell(
+                    _fmtFactor(point.oldFactor, digits: job.mfDigits),
+                  ),
+                if (showFactors)
+                  gsTableCell(
+                    _fmtFactor(point.newValue, digits: job.mfDigits),
+                  ),
               ],
             );
           }(),
@@ -2212,8 +2220,14 @@ pw.Widget _genericTable(CalibrationJob job) {
               gsTableCell(_fmt(point.meanError, digits: 3)),
               if (hasConferences)
                 gsTableCell(_fmt(point.meanConferenceError, digits: 3)),
-              if (showFactors) gsTableCell(_fmtFactor(point.oldFactor)),
-              if (showFactors) gsTableCell(_fmtFactor(point.newValue)),
+              if (showFactors)
+                gsTableCell(
+                  _fmtFactor(point.oldFactor, digits: job.mfDigits),
+                ),
+              if (showFactors)
+                gsTableCell(
+                  _fmtFactor(point.newValue, digits: job.mfDigits),
+                ),
               gsTableCell(
                 '${point.cycles.where((cycle) => cycle.isFilled).length}'
                 '${point.conferences.any((c) => c.isFilled) ? ' + ${point.conferences.where((c) => c.isFilled).length} conf.' : ''}',
@@ -2863,13 +2877,20 @@ String _fmt(double? value, {int digits = 2, String suffix = ''}) {
   return '${formatCalibNumber(value, digits: digits)}$suffix';
 }
 
-String _fmtFactor(double? value) {
+String _fmtFactor(double? value, {int digits = defaultMeterFactorDigits}) {
   if (value == null) return '—';
-  var str = value.toStringAsFixed(6);
-  if (str.contains('.')) {
-    str = str.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  final n = clampMeterFactorDigits(digits);
+  return formatCalibNumber(roundMeterFactor(value, n), digits: n);
+}
+
+/// Texto do fator K (encontrado/deixado) com as casas da calibração.
+String _fmtFactorText(String raw, {int digits = defaultMeterFactorDigits}) {
+  final value = parseCalibNumber(raw);
+  if (value == null) {
+    final t = raw.trim();
+    return t.isEmpty ? '—' : t;
   }
-  return str.replaceAll('.', ',');
+  return _fmtFactor(value, digits: digits);
 }
 
 String _pct(double? value) {

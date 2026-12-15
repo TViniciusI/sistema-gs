@@ -1,6 +1,10 @@
 /** Resumo + bancada de leitura dos jobs getcalib (CalibrationJob). */
 
 import {
+  clampMeterFactorDigits,
+  DEFAULT_METER_FACTOR_DIGITS,
+} from "@/lib/certificado/math";
+import {
   correctedMeterFactor,
   formatCalibNumber,
   formatPercent,
@@ -131,6 +135,7 @@ export type CalibWorkbench = {
   effectiveDof: string;
   meterKFactorFound: string;
   meterKFactorLeft: string;
+  meterFactorDigits: number;
   osId: string;
   osNumber: string;
   standards: CalibStandardUsed[];
@@ -223,6 +228,9 @@ export function summarizeCalibrationResults(
   raw: Record<string, unknown> | null | undefined,
 ): CalibResultsSummary {
   const data = raw || {};
+  const mfDigits = clampMeterFactorDigits(
+    Number(data.meterFactorDigits) || DEFAULT_METER_FACTOR_DIGITS,
+  );
   const flowPoints: CalibFlowPointRow[] = [];
   const points = Array.isArray(data.points) ? data.points : [];
   for (const [index, item] of points.entries()) {
@@ -234,7 +242,7 @@ export function summarizeCalibrationResults(
       id: text(p.id) || `flow-${index}`,
       label: `Ponto ${index + 1}`,
       flowRate: flow == null ? "—" : `${formatCalibNumber(flow, 2)} ${unit}`,
-      oldMeterFactor: formatCalibNumber(num(p.oldMeterFactor), 6),
+      oldMeterFactor: formatCalibNumber(num(p.oldMeterFactor), mfDigits),
       verificationRuns: countFilledRuns(p.verification),
       conferenceRuns: conferenceFilledRuns(p.conferences),
     });
@@ -250,8 +258,8 @@ export function summarizeCalibrationResults(
     genericPoints.push({
       id: text(p.id) || `gen-${index}`,
       label: text(p.label) || `Ponto ${index + 1}`,
-      oldFactor: formatCalibNumber(num(p.oldFactor), 6),
-      newValue: formatCalibNumber(num(p.newValue), 6),
+      oldFactor: formatCalibNumber(num(p.oldFactor), mfDigits),
+      newValue: formatCalibNumber(num(p.newValue), mfDigits),
       cyclesFilled: filled,
       cyclesTotal: cycles.length,
       isConference: p.isConference === true,
@@ -385,6 +393,9 @@ export function buildCalibrationWorkbench(
     meterKFactorFound:
       text(data.meterKFactorFound) || text(data.meterKFactor),
     meterKFactorLeft: text(data.meterKFactorLeft),
+    meterFactorDigits: clampMeterFactorDigits(
+      Number(data.meterFactorDigits) || DEFAULT_METER_FACTOR_DIGITS,
+    ),
     osId: text(data.osId),
     osNumber: text(data.osNumber),
     standards: parseStandards(data.standards),

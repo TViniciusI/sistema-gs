@@ -108,8 +108,9 @@ const defaultMeterFactorDigits = 5;
 
 int clampMeterFactorDigits(int? raw) {
   final digits = raw ?? defaultMeterFactorDigits;
-  if (digits < 3) return 3;
-  if (digits > 6) return 6;
+  // Certificado / bancada: só 4 ou 5 casas (não 6).
+  if (digits < 4) return 4;
+  if (digits > 5) return 5;
   return digits;
 }
 
