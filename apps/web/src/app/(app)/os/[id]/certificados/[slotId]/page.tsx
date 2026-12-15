@@ -128,6 +128,7 @@ export default async function OsCertificadoDetailPage({
               <Link
                 href={`/os/${os.id}/certificados/${encodeURIComponent(slot.id)}/emitir`}
                 className="rounded-xl border border-brass bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
+                title="Monta o PDF completo (cadastro + resultados). Se faltar o arquivo do Drive, a tela explica."
               >
                 Emitir certificado
               </Link>
@@ -296,7 +297,18 @@ export default async function OsCertificadoDetailPage({
             </section>
           ) : null}
 
-          {workbench.hasAny ? <CalibWorkbenchView data={workbench} /> : null}
+          {workbench.hasAny ? (
+            <section className="space-y-3">
+              <p className="rounded-2xl border border-navy/10 bg-paper px-4 py-3 text-sm text-navy/70">
+                Abaixo está a bancada (cadastro + o que já veio da planilha). O
+                botão <span className="font-semibold text-navy">Emitir</span>{" "}
+                monta o PDF oficial — precisa dos pontos/resultados no arquivo
+                completo. Se o Emitir parecer “vazio”, não sumiu o cadastro: falta
+                carregar ou preencher as medições.
+              </p>
+              <CalibWorkbenchView data={workbench} />
+            </section>
+          ) : null}
 
           <div className="no-print">
             <a

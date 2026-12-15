@@ -5,13 +5,15 @@ import { CertificadoViewer } from "@/components/certificados/certificado-viewer"
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import {
   certificatesForOs,
-  fetchCampoCalibrationFull,
-  getCampoClient,
+  emitJobFromCalibration,
   getCampoOrder,
+  getCampoPublicCertificate,
   listCampoCalibrations,
   listCampoClients,
   listCampoFluids,
   listCampoUsers,
+  loadCalibrationForEmit,
+  loadClientForEmit,
 } from "@/lib/campo-data";
 import {
   clientFromRaw,
@@ -22,10 +24,6 @@ import {
   type CertFluid,
 } from "@/lib/certificado/context";
 import { DEFAULT_TECHNICIAN_CARGO } from "@/lib/certificado/format";
-import {
-  certificateHasMeasurementResults,
-  jobFromJson,
-} from "@/lib/certificado/job";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +56,17 @@ function fluidFromRaw(raw: Record<string, unknown>): CertFluid {
   };
 }
 
+function Field({ label, value }: { label: string; value?: string }) {
+  const v = (value || "").trim();
+  if (!v) return null;
+  return (
+    <div className="rounded-2xl bg-paper px-4 py-3 text-left">
+      <p className="text-[10px] uppercase tracking-wide text-navy/45">{label}</p>
+      <p className="mt-1 text-sm font-medium text-navy">{v}</p>
+    </div>
+  );
+}
+
 export default async function OsCertificadoEmitirPage({
   params,
 }: {
@@ -82,32 +91,67 @@ export default async function OsCertificadoEmitirPage({
   const number = slot.certificateNumber || row.job?.number || "";
   const backHref = `/os/${os.id}/certificados/${encodeURIComponent(slot.id)}`;
 
-  // Nunca monta PDF com stub leve da lista (sem pontos) — só getcalib completo.
-  const calibration = jobId ? await fetchCampoCalibrationFull(jobId) : null;
-  const rawJob = calibration ? jobFromJson(calibration.raw) : null;
-  const hasReadings = rawJob
-    ? certificateHasMeasurementResults(rawJob)
-    : false;
+  const [calibration, publicCert] = await Promise.all([
+    jobId ? loadCalibrationForEmit(jobId) : Promise.resolve(null),
+    getCampoPublicCertificate({
+      number: slot.certificateNumber || row.job?.number,
+      jobId: jobId || undefined,
+      osId: os.id,
+    }),
+  ]);
+  const { job: rawJob, hasReadings, payloadLight } =
+    emitJobFromCalibration(calibration);
 
   if (!row.hasCalibration || !calibration || !rawJob || !hasReadings) {
-    const lightOrMissing = Boolean(jobId) && !calibration;
+    const lightOrMissing = Boolean(jobId) && (!calibration || payloadLight);
     return (
       <div className="space-y-6">
         <PrintToolbar title={`Certificado ${number} · OS GS ${os.number}`} />
-        <section className="no-print rounded-3xl border border-dashed border-navy/15 bg-white px-6 py-14 text-center">
+        <section className="no-print rounded-3xl border border-dashed border-brass/40 bg-white px-6 py-10 text-center md:px-8">
           <p className="font-serif text-xl text-navy">
             {lightOrMissing
-              ? "Não deu para ler a calibração completa"
-              : "Ainda falta a calibração deste certificado"}
+              ? "Cadastro ok — falta carregar os resultados para emitir"
+              : "Ainda faltam os pontos desta calibração"}
           </p>
-          <p className="mx-auto mt-2 max-w-lg text-sm text-navy/60">
+          <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-navy/60">
             {lightOrMissing
-              ? "O número já está na OS, mas o arquivo completo (com pontos e resultados) não veio do Drive. Abra a calibração e tente emitir de novo — sem isso o PDF sai só com dados do sistema/medidor."
-              : "O número " +
-                (number || "deste slot") +
-                " já está na OS, mas sem pontos / resultados a emissão não monta o PDF. Preencha no escritório — sem precisar do app."}
+              ? "Na ficha do certificado você já vê cliente, sistema e instrumento (cadastro). O PDF de emitir precisa também dos pontos/resultados no arquivo completo do Drive — sem isso o certificado saía só com cabeçalho e confundia."
+              : `O número ${number || "deste slot"} está na OS, mas ainda não há medições preenchidas para montar a tabela de resultados.`}
           </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+
+          {(publicCert || slot.equipmentTag || slot.serialNumber) && (
+            <div className="mx-auto mt-6 grid max-w-2xl gap-3 text-left sm:grid-cols-2">
+              <Field
+                label="Cliente"
+                value={publicCert?.clientName || os.clientName}
+              />
+              <Field
+                label="Local"
+                value={
+                  publicCert?.installLocation ||
+                  slot.installLocation ||
+                  publicCert?.site
+                }
+              />
+              <Field
+                label="TAG"
+                value={publicCert?.equipmentTag || slot.equipmentTag}
+              />
+              <Field
+                label="N/S"
+                value={publicCert?.serialNumber || slot.serialNumber}
+              />
+              <Field
+                label="Sistema"
+                value={[publicCert?.systemType, publicCert?.systemTag]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+              <Field label="Fluido" value={publicCert?.fluid} />
+            </div>
+          )}
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             {jobId ? (
               <Link
                 href={`/calibracao/${encodeURIComponent(jobId)}`}
@@ -128,6 +172,12 @@ export default async function OsCertificadoEmitirPage({
             >
               ← Voltar ao certificado
             </Link>
+            <Link
+              href={`/os/${os.id}/certificados/${encodeURIComponent(slot.id)}/emitir`}
+              className="rounded-xl border border-brass bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
+            >
+              Tentar emitir de novo
+            </Link>
           </div>
         </section>
       </div>
@@ -141,10 +191,13 @@ export default async function OsCertificadoEmitirPage({
   ]);
   const listed = clientList.map((c) => clientFromRaw(c.raw));
   const hit = findClient(listed, rawJob);
-  let client: CertClient | null = hit;
+  // Sempre cadastro completo: lista leve não traz densímetro/PT100 da plataforma.
+  let client: CertClient | null = null;
   if (hit?.id) {
-    const full = await getCampoClient(hit.id);
-    if (full) client = clientFromRaw(full.raw);
+    const full = await loadClientForEmit(hit.id);
+    if (full && !full.payloadLight) client = clientFromRaw(full.raw);
+  } else if (hit && hit.systems.length > 0) {
+    client = hit;
   }
 
   const rawSlots = Array.isArray(os.raw.calibrationSlots)
@@ -183,7 +236,6 @@ export default async function OsCertificadoEmitirPage({
 
   const meta = {
     number: job.number.trim() || job.id,
-    // prepareCertificateJob já prioriza slot.labelDate (data do adesivo).
     date: job.calibrationDate.trim() || dateBr(job.createdAt),
     issued: dateBr(job.updatedAt ?? job.createdAt),
   };
