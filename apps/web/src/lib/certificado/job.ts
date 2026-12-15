@@ -920,6 +920,15 @@ export const filledGenericPoints = (j: CalibrationJob) =>
 export const filledTelemetryChannels = (j: CalibrationJob) =>
   j.telemetryChannels.filter(channelHasReadings);
 
+/** Mesmo critério do PDF: só emite se há medições preenchidas. */
+export function certificateHasMeasurementResults(j: CalibrationJob): boolean {
+  return (
+    filledPoints(j).length > 0 ||
+    filledGenericPoints(j).length > 0 ||
+    filledTelemetryChannels(j).length > 0
+  );
+}
+
 export function hasTemperatureConferenceCycles(j: CalibrationJob): boolean {
   return filledGenericPoints(j).some(
     (p) => p.isConference && p.cycles.some(cycleIsFilled),

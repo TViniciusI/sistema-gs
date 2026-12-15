@@ -295,7 +295,9 @@ Future<Uint8List> buildCalibrationCertificate(
             ]),
             ..._telemetryResultTables(job, found: false),
           ],
-        ] else if (!job.isVolumetric && job.filledGenericPoints.isNotEmpty) ...[
+        ] else if ((!job.isVolumetric || job.filledPoints.isEmpty) &&
+            !job.isTelemetry &&
+            job.filledGenericPoints.isNotEmpty) ...[
           () {
             final isTempJob = job.kind == CalibrationKind.temperature ||
                 job.kind == CalibrationKind.temperatureMesh;

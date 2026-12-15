@@ -4,9 +4,8 @@ import { OpenSlotCalibButton } from "@/components/certificados/open-slot-calib-b
 import { CertificadoViewer } from "@/components/certificados/certificado-viewer";
 import { PrintToolbar } from "@/components/os/print-toolbar";
 import {
-  buildCalibrationWorkbench,
   certificatesForOs,
-  getCampoCalibration,
+  fetchCampoCalibrationFull,
   getCampoClient,
   getCampoOrder,
   listCampoCalibrations,
@@ -23,7 +22,10 @@ import {
   type CertFluid,
 } from "@/lib/certificado/context";
 import { DEFAULT_TECHNICIAN_CARGO } from "@/lib/certificado/format";
-import { jobFromJson } from "@/lib/certificado/job";
+import {
+  certificateHasMeasurementResults,
+  jobFromJson,
+} from "@/lib/certificado/job";
 
 export const dynamic = "force-dynamic";
 
@@ -77,24 +79,33 @@ export default async function OsCertificadoEmitirPage({
 
   const slot = row.slot;
   const jobId = row.job?.id || slot.jobId;
-  const fullJob = jobId ? await getCampoCalibration(jobId) : null;
-  const calibration = fullJob || row.job;
-  const number = slot.certificateNumber || calibration?.number || "";
+  const number = slot.certificateNumber || row.job?.number || "";
   const backHref = `/os/${os.id}/certificados/${encodeURIComponent(slot.id)}`;
-  const workbench = buildCalibrationWorkbench(calibration?.raw);
 
-  if (!row.hasCalibration || !calibration || !workbench.hasAny) {
+  // Nunca monta PDF com stub leve da lista (sem pontos) — só getcalib completo.
+  const calibration = jobId ? await fetchCampoCalibrationFull(jobId) : null;
+  const rawJob = calibration ? jobFromJson(calibration.raw) : null;
+  const hasReadings = rawJob
+    ? certificateHasMeasurementResults(rawJob)
+    : false;
+
+  if (!row.hasCalibration || !calibration || !rawJob || !hasReadings) {
+    const lightOrMissing = Boolean(jobId) && !calibration;
     return (
       <div className="space-y-6">
         <PrintToolbar title={`Certificado ${number} · OS GS ${os.number}`} />
         <section className="no-print rounded-3xl border border-dashed border-navy/15 bg-white px-6 py-14 text-center">
           <p className="font-serif text-xl text-navy">
-            Ainda falta a calibração deste certificado
+            {lightOrMissing
+              ? "Não deu para ler a calibração completa"
+              : "Ainda falta a calibração deste certificado"}
           </p>
           <p className="mx-auto mt-2 max-w-lg text-sm text-navy/60">
-            O número {number || "deste slot"} já está na OS, mas sem pontos /
-            resultados a emissão não monta o PDF. Preencha no escritório — sem
-            precisar do app.
+            {lightOrMissing
+              ? "O número já está na OS, mas o arquivo completo (com pontos e resultados) não veio do Drive. Abra a calibração e tente emitir de novo — sem isso o PDF sai só com dados do sistema/medidor."
+              : "O número " +
+                (number || "deste slot") +
+                " já está na OS, mas sem pontos / resultados a emissão não monta o PDF. Preencha no escritório — sem precisar do app."}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             {jobId ? (
@@ -122,8 +133,6 @@ export default async function OsCertificadoEmitirPage({
       </div>
     );
   }
-
-  const rawJob = jobFromJson(calibration.raw);
 
   const [clientList, fluids, users] = await Promise.all([
     listCampoClients(),

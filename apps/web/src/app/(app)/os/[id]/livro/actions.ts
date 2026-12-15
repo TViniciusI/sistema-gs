@@ -1,9 +1,8 @@
 "use server";
 
 import {
-  buildCalibrationWorkbench,
   certificatesForOs,
-  getCampoCalibration,
+  fetchCampoCalibrationFull,
   getCampoClient,
   getCampoOrder,
   listCampoCalibrations,
@@ -20,7 +19,11 @@ import {
   type CertFluid,
 } from "@/lib/certificado/context";
 import { DEFAULT_TECHNICIAN_CARGO } from "@/lib/certificado/format";
-import { jobFromJson, type CalibrationJob } from "@/lib/certificado/job";
+import {
+  certificateHasMeasurementResults,
+  jobFromJson,
+  type CalibrationJob,
+} from "@/lib/certificado/job";
 import type { CertificateMeta } from "@/components/certificados/cert-types";
 
 export type LivroBookCertPayload = {
@@ -122,13 +125,11 @@ export async function loadLivroBookCertsAction(osId: string): Promise<{
     const slot = row.slot;
     const jobId = row.job?.id || slot.jobId;
     if (!jobId) return null;
-    const full = await getCampoCalibration(jobId);
-    const calibration = full || row.job;
-    if (!calibration) return null;
-    const workbench = buildCalibrationWorkbench(calibration.raw);
-    if (!workbench.hasAny) return null;
+    const calibration = await fetchCampoCalibrationFull(jobId);
+    if (!calibration || calibration.payloadLight) return null;
 
     const rawJob = jobFromJson(calibration.raw);
+    if (!certificateHasMeasurementResults(rawJob)) return null;
     const hit = findClient(listedClients, rawJob);
     let client: CertClient | null = hit;
     if (hit?.id) {
