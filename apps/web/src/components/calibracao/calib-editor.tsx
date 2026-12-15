@@ -27,6 +27,7 @@ import {
   repeatabilityPercent,
   volumetricErrorPercent,
 } from "@/lib/campo-data/calibration-math";
+import { generateVolumetricSheet } from "@/lib/campo-data/calib-generate";
 import { buildCalibrationWorkbench } from "@/lib/campo-data/calib-results";
 import type { CampoStandard } from "@/lib/campo-data/catalog";
 
@@ -46,12 +47,19 @@ type RunDraft = {
   objectVolume: string;
 };
 
+type ConferenceDraft = {
+  id: string;
+  meterFactorApplied: string;
+  runs: RunDraft[];
+};
+
 type PointDraft = {
   id: string;
   flowRate: string;
   flowUnit: string;
   oldMeterFactor: string;
   verification: RunDraft[];
+  conferences: ConferenceDraft[];
 };
 
 type CycleDraft = {
@@ -138,14 +146,33 @@ function productMeasuresFromInitial(initial: Record<string, unknown>): {
   return { productDensity, productTemperature };
 }
 
-function emptyPoint(): PointDraft {
+function emptyConference(runCount = 2): ConferenceDraft {
+  return {
+    id: newId("conf"),
+    meterFactorApplied: "",
+    runs: Array.from({ length: Math.max(2, runCount) }, () => emptyRun()),
+  };
+}
+
+function emptyPoint(runCount = 3): PointDraft {
   return {
     id: newId("pt"),
     flowRate: "",
     flowUnit: "L/min",
     oldMeterFactor: "",
-    verification: [emptyRun(), emptyRun(), emptyRun()],
+    verification: Array.from({ length: Math.max(2, runCount) }, () =>
+      emptyRun(),
+    ),
+    conferences: [],
   };
+}
+
+function fmtVol(n: number): string {
+  return n.toFixed(2);
+}
+
+function fmtFactor(n: number): string {
+  return n.toFixed(6).replace(/\.?0+$/, "") || "0";
 }
 
 function emptyCycle(): CycleDraft {
@@ -218,6 +245,21 @@ function runsFromRaw(raw: unknown): RunDraft[] {
   });
 }
 
+function conferencesFromRaw(raw: unknown): ConferenceDraft[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  return raw.map((item, i) => {
+    const c =
+      item && typeof item === "object"
+        ? (item as Record<string, unknown>)
+        : {};
+    return {
+      id: text(c.id) || newId(`conf${i}`),
+      meterFactorApplied: String(c.meterFactorApplied ?? ""),
+      runs: runsFromRaw(c.runs),
+    };
+  });
+}
+
 function pointsFromRaw(raw: unknown): PointDraft[] {
   if (!Array.isArray(raw) || raw.length === 0) return [emptyPoint()];
   return raw.map((item, i) => {
@@ -231,6 +273,7 @@ function pointsFromRaw(raw: unknown): PointDraft[] {
       flowUnit: text(p.flowUnit) || "L/min",
       oldMeterFactor: String(p.oldMeterFactor ?? ""),
       verification: runsFromRaw(p.verification),
+      conferences: conferencesFromRaw(p.conferences),
     };
   });
 }
@@ -403,13 +446,36 @@ function buildPayload(input: {
               isFilled: standardVolume != null || objectVolume != null,
             };
           });
+        const conferences = (pt.conferences || [])
+          .map((conf) => {
+            const runs = conf.runs
+              .filter((r) => r.standardVolume || r.objectVolume)
+              .map((r) => {
+                const standardVolume = parseCalibNumber(r.standardVolume);
+                const objectVolume = parseCalibNumber(r.objectVolume);
+                return {
+                  id: r.id,
+                  standardVolume,
+                  objectVolume,
+                  meterVolume: objectVolume,
+                  isFilled: standardVolume != null || objectVolume != null,
+                };
+              });
+            if (!runs.length) return null;
+            return {
+              id: conf.id,
+              meterFactorApplied: parseCalibNumber(conf.meterFactorApplied),
+              runs,
+            };
+          })
+          .filter((c): c is NonNullable<typeof c> => c != null);
         return {
           id: pt.id,
           flowRate: parseCalibNumber(pt.flowRate),
           flowUnit: pt.flowUnit || "L/min",
           oldMeterFactor: parseCalibNumber(pt.oldMeterFactor),
           verification,
-          conferences: [],
+          conferences,
         };
       })
     : [];
@@ -580,6 +646,18 @@ export function CalibEditor({
     standardsFromRaw(initial.standards),
   );
 
+  // Gerador de planilha volumétrica (padrão/objeto).
+  const [genFlowCount, setGenFlowCount] = useState("2");
+  const [genVerificationRuns, setGenVerificationRuns] = useState("3");
+  const [genConferenceRuns, setGenConferenceRuns] = useState("2");
+  const [genStandardMin, setGenStandardMin] = useState("1990");
+  const [genStandardMax, setGenStandardMax] = useState("2020.99");
+  const [genOldFactor, setGenOldFactor] = useState("");
+  const [genLeftFactor, setGenLeftFactor] = useState("");
+  const [genMaxErrorPct, setGenMaxErrorPct] = useState("0.05");
+  const [genMaxRepPct, setGenMaxRepPct] = useState("0.05");
+  const [genMessage, setGenMessage] = useState<string | null>(null);
+
   const volumetric = isVolumetricKind(kind);
   const telemetry = isTelemetryKind(kind);
   const generic = isGenericKind(kind);
@@ -720,6 +798,77 @@ export function CalibEditor({
           ),
         };
       }),
+    );
+  }
+
+  function updateConferenceRun(
+    pointIndex: number,
+    confIndex: number,
+    runIndex: number,
+    patch: Partial<RunDraft>,
+  ) {
+    setPoints((prev) =>
+      prev.map((p, i) => {
+        if (i !== pointIndex) return p;
+        return {
+          ...p,
+          conferences: p.conferences.map((conf, ci) => {
+            if (ci !== confIndex) return conf;
+            return {
+              ...conf,
+              runs: conf.runs.map((r, ri) =>
+                ri === runIndex ? { ...r, ...patch } : r,
+              ),
+            };
+          }),
+        };
+      }),
+    );
+  }
+
+  function applyVolumetricGenerator() {
+    const result = generateVolumetricSheet({
+      flowCount: Number(genFlowCount),
+      verificationRuns: Number(genVerificationRuns),
+      conferenceRuns: Number(genConferenceRuns),
+      standardMin: parseCalibNumber(genStandardMin) ?? NaN,
+      standardMax: parseCalibNumber(genStandardMax) ?? NaN,
+      oldFactor: parseCalibNumber(genOldFactor) ?? NaN,
+      leftFactor: parseCalibNumber(genLeftFactor) ?? NaN,
+      maxErrorPct: parseCalibNumber(genMaxErrorPct) ?? NaN,
+      maxRepeatabilityPct: parseCalibNumber(genMaxRepPct) ?? NaN,
+      inverted,
+      flowUnit: "L/min",
+    });
+    if (!result.ok) {
+      setGenMessage(result.error);
+      return;
+    }
+    const nextPoints: PointDraft[] = result.points.map((pt, i) => ({
+      id: newId(`pt${i}`),
+      flowRate: "",
+      flowUnit: pt.flowUnit,
+      oldMeterFactor: fmtFactor(pt.oldMeterFactor),
+      verification: pt.verification.map((run) => ({
+        id: newId("run"),
+        standardVolume: fmtVol(run.standardVolume),
+        objectVolume: fmtVol(run.objectVolume),
+      })),
+      conferences: pt.conferences.map((conf) => ({
+        id: newId("conf"),
+        meterFactorApplied: fmtFactor(conf.meterFactorApplied),
+        runs: conf.runs.map((run) => ({
+          id: newId("run"),
+          standardVolume: fmtVol(run.standardVolume),
+          objectVolume: fmtVol(run.objectVolume),
+        })),
+      })),
+    }));
+    setPoints(nextPoints);
+    setMeterKFactorFound(fmtFactor(result.oldFactor));
+    setMeterKFactorLeft(fmtFactor(result.leftFactor));
+    setGenMessage(
+      `Gerado: ${nextPoints.length} vazão(ões) · Mf verif. médio ${formatCalibNumber(result.verificationMeanMf, 6)} · sugerido ${formatCalibNumber(result.suggestedLeft, 6)} · rep. ${formatPercent(result.verificationRepeatabilityPct, 3)}`,
     );
   }
 
@@ -1289,6 +1438,134 @@ export function CalibEditor({
       </section>
 
       {volumetric ? (
+        <section className="rounded-3xl border border-brass/30 bg-white p-5 md:p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">
+            Gerador
+          </p>
+          <h2 className="mt-1 font-serif text-xl text-navy">
+            Planilha com valores gerados
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm text-navy/55">
+            Informe vazões, corridas, faixa do padrão e fatores. O sistema gera
+            os volumes do padrão (sem repetir) e calcula o instrumento para o
+            fator deixado, respeitando erro e repetibilidade. Mf = padrão ÷
+            instrumento (ρ/T não entram).
+          </p>
+          <div className="mt-4 grid gap-3 md:grid-cols-3 lg:grid-cols-4">
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Qtd. vazões
+              </span>
+              <input
+                value={genFlowCount}
+                onChange={(e) => setGenFlowCount(e.target.value)}
+                className={inputClass}
+                inputMode="numeric"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Corridas verificação
+              </span>
+              <input
+                value={genVerificationRuns}
+                onChange={(e) => setGenVerificationRuns(e.target.value)}
+                className={inputClass}
+                inputMode="numeric"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Corridas conferência
+              </span>
+              <input
+                value={genConferenceRuns}
+                onChange={(e) => setGenConferenceRuns(e.target.value)}
+                className={inputClass}
+                inputMode="numeric"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Padrão mín.
+              </span>
+              <input
+                value={genStandardMin}
+                onChange={(e) => setGenStandardMin(e.target.value)}
+                className={inputClass}
+                placeholder="1990,00"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Padrão máx.
+              </span>
+              <input
+                value={genStandardMax}
+                onChange={(e) => setGenStandardMax(e.target.value)}
+                className={inputClass}
+                placeholder="2020,99"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Fator antigo (encontrado)
+              </span>
+              <input
+                value={genOldFactor}
+                onChange={(e) => setGenOldFactor(e.target.value)}
+                className={inputClass}
+                placeholder="Ex.: 1,002150"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Fator novo (deixado)
+              </span>
+              <input
+                value={genLeftFactor}
+                onChange={(e) => setGenLeftFactor(e.target.value)}
+                className={inputClass}
+                placeholder="Ex.: 1,001980"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Erro máx. %
+              </span>
+              <input
+                value={genMaxErrorPct}
+                onChange={(e) => setGenMaxErrorPct(e.target.value)}
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-[11px] uppercase tracking-wide text-navy/45">
+                Repetibilidade máx. %
+              </span>
+              <input
+                value={genMaxRepPct}
+                onChange={(e) => setGenMaxRepPct(e.target.value)}
+                className={inputClass}
+              />
+            </label>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={applyVolumetricGenerator}
+              className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy/90"
+            >
+              Gerar valores
+            </button>
+            {genMessage ? (
+              <p className="text-sm text-navy/70">{genMessage}</p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {volumetric ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -1481,6 +1758,127 @@ export function CalibEditor({
                       </div>
                     );
                   })}
+                </div>
+
+                <div className="mt-5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-navy/45">
+                      Corridas de conferência
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePoint(pointIndex, {
+                          conferences: [
+                            ...point.conferences,
+                            emptyConference(
+                              point.verification.length || 2,
+                            ),
+                          ],
+                        })
+                      }
+                      className="text-xs font-semibold text-navy/60 hover:text-navy"
+                    >
+                      + Conferência
+                    </button>
+                  </div>
+                  {point.conferences.length === 0 ? (
+                    <p className="text-xs text-navy/45">
+                      Sem conferência neste ponto.
+                    </p>
+                  ) : null}
+                  {point.conferences.map((conf, confIndex) => (
+                    <div
+                      key={conf.id}
+                      className="space-y-2 rounded-2xl border border-navy/10 bg-paper/40 p-3"
+                    >
+                      <div className="flex flex-wrap items-end justify-between gap-2">
+                        <label className="block min-w-[10rem] flex-1 text-xs">
+                          <span className="text-navy/45">
+                            Mf aplicado (deixado)
+                          </span>
+                          <input
+                            value={conf.meterFactorApplied}
+                            onChange={(e) =>
+                              updatePoint(pointIndex, {
+                                conferences: point.conferences.map((c, i) =>
+                                  i === confIndex
+                                    ? {
+                                        ...c,
+                                        meterFactorApplied: e.target.value,
+                                      }
+                                    : c,
+                                ),
+                              })
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePoint(pointIndex, {
+                              conferences: point.conferences.filter(
+                                (_, i) => i !== confIndex,
+                              ),
+                            })
+                          }
+                          className="text-xs text-navy/40 hover:text-red-700"
+                        >
+                          Remover conferência
+                        </button>
+                      </div>
+                      {conf.runs.map((run, runIndex) => {
+                        const std = parseCalibNumber(run.standardVolume);
+                        const obj = parseCalibNumber(run.objectVolume);
+                        const mf = meterFactor(std, obj, inverted);
+                        const err = volumetricErrorPercent(std, obj, inverted);
+                        return (
+                          <div
+                            key={run.id}
+                            className="grid gap-2 rounded-2xl border border-navy/10 bg-white/70 p-3 md:grid-cols-4"
+                          >
+                            <label className="block text-xs">
+                              <span className="text-navy/45">Padrão</span>
+                              <input
+                                value={run.standardVolume}
+                                onChange={(e) =>
+                                  updateConferenceRun(
+                                    pointIndex,
+                                    confIndex,
+                                    runIndex,
+                                    { standardVolume: e.target.value },
+                                  )
+                                }
+                                className={inputClass}
+                              />
+                            </label>
+                            <label className="block text-xs">
+                              <span className="text-navy/45">Instrumento</span>
+                              <input
+                                value={run.objectVolume}
+                                onChange={(e) =>
+                                  updateConferenceRun(
+                                    pointIndex,
+                                    confIndex,
+                                    runIndex,
+                                    { objectVolume: e.target.value },
+                                  )
+                                }
+                                className={inputClass}
+                              />
+                            </label>
+                            <div className="flex items-end pb-2 text-xs font-semibold text-navy">
+                              Mf {formatCalibNumber(mf, 6)}
+                            </div>
+                            <div className="flex items-end pb-2 text-xs text-navy/70">
+                              {formatPercent(err, 3)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               </article>
             );
