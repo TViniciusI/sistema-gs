@@ -1,5 +1,13 @@
 import { certificateCalibrationDate } from "./dates";
-import { jsonText, type CalibrationJob } from "./job";
+import {
+  calibrationKindFrom,
+  filledGenericPoints,
+  filledPoints,
+  isTelemetry,
+  isVolumetric,
+  jsonText,
+  type CalibrationJob,
+} from "./job";
 
 /**
  * Cadastro do cliente e do slot da OS, no mesmo recorte que o app usa para
@@ -322,6 +330,8 @@ export function islandTokenFromLabel(raw: string): string | null {
   if (!text) return null;
   const ilha = /\bilha\s*([0-9]+[a-z]?)\b/.exec(text);
   if (ilha) return ilha[1];
+  const plataforma = /\bplataforma\s*([0-9]+[a-z]?)\b/.exec(text);
+  if (plataforma) return plataforma[1];
   const suffix = /\b(?:fiq|ft|te|de|tt|ti|pt)\s*([0-9]+[a-z]?)\b/.exec(text);
   return suffix ? suffix[1] : null;
 }
@@ -333,6 +343,10 @@ function normalizeInstallLocationLabel(raw: string): string {
     .replace(
       /\bilha\s*([0-9]+[a-z]?)\b/gi,
       (_, n: string) => `ILHA ${n.toUpperCase()}`,
+    )
+    .replace(
+      /\bplataforma\s*([0-9]+[a-z]?)\b/gi,
+      (_, n: string) => `PLATAFORMA ${n.toUpperCase()}`,
     );
 }
 
@@ -728,6 +742,21 @@ export function prepareCertificateJob(
   client: CertClient | null,
 ): CalibrationJob {
   let next = jobForCertificatePrint(original, slot, client);
+  // Slot temp/dens com job marcado volumétrico vazio → usa o kind do slot
+  // (senão o PDF omite a tabela de resultados e fica só cabeçalho/sistema).
+  const slotKindRaw = (slot?.kind ?? "").trim();
+  if (slotKindRaw) {
+    const slotKind = calibrationKindFrom(slotKindRaw);
+    if (
+      isVolumetric(next) &&
+      !isVolumetric({ ...next, kind: slotKind }) &&
+      !isTelemetry({ ...next, kind: slotKind }) &&
+      filledPoints(next).length === 0 &&
+      filledGenericPoints(next).length > 0
+    ) {
+      next = { ...next, kind: slotKind };
+    }
+  }
   // Data do adesivo (labelDate) vence a data do job no PDF do certificado.
   const labelDate = (slot?.labelDate ?? "").trim();
   if (labelDate) {

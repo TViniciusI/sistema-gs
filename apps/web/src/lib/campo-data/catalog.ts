@@ -21,6 +21,8 @@ export type CampoCalibration = {
   status: string;
   updatedAt: string;
   createdAt: string;
+  /** Stub da planilha sem pontos (Drive offload) — não serve para emitir PDF. */
+  payloadLight: boolean;
   raw: Record<string, unknown>;
 };
 
@@ -78,6 +80,7 @@ function parseCalibration(raw: unknown): CampoCalibration | null {
     status: text(c.status) || text(c.phase) || "—",
     updatedAt: text(c.updatedAt),
     createdAt: text(c.createdAt),
+    payloadLight: c._payloadLight === true,
     raw: c,
   };
 }
@@ -133,11 +136,16 @@ async function fetchCampoCalibration(
     all.find((item) => item.id === key) ||
     all.find((item) => item.number.toLowerCase() === key.toLowerCase()) ||
     null;
-  if (!found) requireGatePayload(payload, "getcalib");
+  if (!found) {
+    requireGatePayload(payload, "getcalib");
+    return null;
+  }
+  // Stub leve não tem pontos — devolver isso faz o PDF sair só com cabeçalho.
+  if (found.payloadLight) return null;
   return found;
 }
 
-/** Sem cache e sem cair na lista leve: leitura antes de regravar o job. */
+/** Sem cache e sem cair na lista leve: leitura antes de emitir/regravar. */
 export async function fetchCampoCalibrationFull(
   key: string,
 ): Promise<CampoCalibration | null> {
@@ -146,7 +154,9 @@ export async function fetchCampoCalibrationFull(
     { withToken: false, timeoutMs: 60_000 },
   );
   if (payload?.ok !== true || !payload.calibration) return null;
-  return parseCalibration(payload.calibration);
+  const parsed = parseCalibration(payload.calibration);
+  if (!parsed || parsed.payloadLight) return null;
+  return parsed;
 }
 
 /** Lê uma calibração completa (forceFull no gate). Fallback: lista leve. */

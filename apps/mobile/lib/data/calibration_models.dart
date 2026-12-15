@@ -2337,12 +2337,15 @@ bool installLocationLooksLikePresetTag(CalibrationJob job, [String? raw]) {
   return false;
 }
 
-/// Token de ilha/plataforma em TAG/preset/N/S (ex.: "3A", "5B").
+/// Token de ilha/plataforma em TAG/preset/N/S/local (ex.: "3A", "5B", "4").
 String? islandTokenFromLabel(String raw) {
   final text = calibrationIdentityKey(raw);
   if (text.isEmpty) return null;
   final ilha = RegExp(r'\bilha\s*([0-9]+[a-z]?)\b').firstMatch(text);
   if (ilha != null) return ilha.group(1);
+  final plataforma =
+      RegExp(r'\bplataforma\s*([0-9]+[a-z]?)\b').firstMatch(text);
+  if (plataforma != null) return plataforma.group(1);
   // FIQ 3A / FT 5B / TE 4A / DE 5A — sufixo típico de ilha.
   final suffix = RegExp(
     r'\b(?:fiq|ft|te|de|tt|ti|pt)\s*([0-9]+[a-z]?)\b',
@@ -2357,6 +2360,10 @@ String normalizeInstallLocationLabel(String raw) {
   t = t.replaceAllMapped(
     RegExp(r'\bilha\s*([0-9]+[a-z]?)\b', caseSensitive: false),
     (m) => 'ILHA ${m.group(1)!.toUpperCase()}',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'\bplataforma\s*([0-9]+[a-z]?)\b', caseSensitive: false),
+    (m) => 'PLATAFORMA ${m.group(1)!.toUpperCase()}',
   );
   return t;
 }

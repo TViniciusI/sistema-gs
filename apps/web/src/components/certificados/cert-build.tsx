@@ -1951,7 +1951,15 @@ export function buildUnits(ctx: BuildContext): Unit[] {
     else push(standardsTable(job));
   }
 
-  if (isVolumetric(job) && filledPoints(job).length > 0) {
+  const hasVolResults = isVolumetric(job) && filledPoints(job).length > 0;
+  // Kind errado (ex.: volumétrico sem corridas, mas com ciclos de temp/PT100):
+  // ainda assim mostra a tabela genérica — senão o PDF sai só com cabeçalho.
+  const hasGenericResults =
+    !hasVolResults &&
+    !isTelemetry(job) &&
+    filledGenericPoints(job).length > 0;
+
+  if (hasVolResults) {
     push(
       keep("vol:results", [
         bar("Resultados de Calibração"),
@@ -2042,7 +2050,7 @@ export function buildUnits(ctx: BuildContext): Unit[] {
         ...telemetryResultUnits(job, false),
       );
     }
-  } else if (!isVolumetric(job) && filledGenericPoints(job).length > 0) {
+  } else if (hasGenericResults) {
     const points = filledGenericPoints(job);
     const isTemp = isTempKind(job);
     const showFactors = points.some(
