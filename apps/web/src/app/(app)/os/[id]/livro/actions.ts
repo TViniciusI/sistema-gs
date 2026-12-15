@@ -2,13 +2,14 @@
 
 import {
   certificatesForOs,
-  fetchCampoCalibrationFull,
-  getCampoClient,
+  emitJobFromCalibration,
   getCampoOrder,
   listCampoCalibrations,
   listCampoClients,
   listCampoFluids,
   listCampoUsers,
+  loadCalibrationForEmit,
+  loadClientForEmit,
 } from "@/lib/campo-data";
 import {
   clientFromRaw,
@@ -19,11 +20,7 @@ import {
   type CertFluid,
 } from "@/lib/certificado/context";
 import { DEFAULT_TECHNICIAN_CARGO } from "@/lib/certificado/format";
-import {
-  certificateHasMeasurementResults,
-  jobFromJson,
-  type CalibrationJob,
-} from "@/lib/certificado/job";
+import { type CalibrationJob } from "@/lib/certificado/job";
 import type { CertificateMeta } from "@/components/certificados/cert-types";
 
 export type LivroBookCertPayload = {
@@ -125,16 +122,18 @@ export async function loadLivroBookCertsAction(osId: string): Promise<{
     const slot = row.slot;
     const jobId = row.job?.id || slot.jobId;
     if (!jobId) return null;
-    const calibration = await fetchCampoCalibrationFull(jobId);
-    if (!calibration || calibration.payloadLight) return null;
-
-    const rawJob = jobFromJson(calibration.raw);
-    if (!certificateHasMeasurementResults(rawJob)) return null;
+    const calibration = await loadCalibrationForEmit(jobId);
+    const { job: rawJob, hasReadings } = emitJobFromCalibration(calibration);
+    if (!rawJob || !hasReadings) return null;
     const hit = findClient(listedClients, rawJob);
-    let client: CertClient | null = hit;
+    let client: CertClient | null = null;
     if (hit?.id) {
-      const fullClient = await getCampoClient(hit.id);
-      if (fullClient) client = clientFromRaw(fullClient.raw);
+      const fullClient = await loadClientForEmit(hit.id);
+      if (fullClient && !fullClient.payloadLight) {
+        client = clientFromRaw(fullClient.raw);
+      }
+    } else if (hit && hit.systems.length > 0) {
+      client = hit;
     }
 
     const slotRaw = rawSlots.find(

@@ -161,6 +161,11 @@ export {
   saveCampoStandard,
   signCampoStaffDoc,
 } from "./catalog";
+export {
+  emitJobFromCalibration,
+  loadCalibrationForEmit,
+  loadClientForEmit,
+} from "./cert-emit";
 export type {
   CampoClient,
   CampoClientSystem,
