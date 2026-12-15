@@ -30,6 +30,11 @@ import {
 import { generateVolumetricSheet } from "@/lib/campo-data/calib-generate";
 import { buildCalibrationWorkbench } from "@/lib/campo-data/calib-results";
 import type { CampoStandard } from "@/lib/campo-data/catalog";
+import {
+  clampMeterFactorDigits,
+  DEFAULT_METER_FACTOR_DIGITS,
+  roundMeterFactor,
+} from "@/lib/certificado/math";
 
 const inputClass =
   "mt-1 w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-brass";
@@ -171,8 +176,9 @@ function fmtVol(n: number): string {
   return n.toFixed(2);
 }
 
-function fmtFactor(n: number): string {
-  return n.toFixed(6).replace(/\.?0+$/, "") || "0";
+function fmtFactor(n: number, digits = DEFAULT_METER_FACTOR_DIGITS): string {
+  const d = clampMeterFactorDigits(digits);
+  return roundMeterFactor(n, d).toFixed(d);
 }
 
 function emptyCycle(): CycleDraft {
@@ -415,6 +421,7 @@ function buildPayload(input: {
   workingPrinciple: string;
   measurementUnit: string;
   cycleCount: number;
+  meterFactorDigits: number;
   meterKFactorFound: string;
   meterKFactorLeft: string;
   measurementUncertainty: string;
@@ -535,6 +542,7 @@ function buildPayload(input: {
     workingPrinciple: input.workingPrinciple,
     measurementUnit: input.measurementUnit,
     cycleCount: input.cycleCount,
+    meterFactorDigits: clampMeterFactorDigits(input.meterFactorDigits),
     meterKFactorFound: input.meterKFactorFound,
     meterKFactorLeft: input.meterKFactorLeft,
     measurementUncertainty: input.measurementUncertainty,
@@ -620,6 +628,11 @@ export function CalibEditor({
     const n = Number(initial.cycleCount);
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 3;
   });
+  const [meterFactorDigits, setMeterFactorDigits] = useState(() =>
+    clampMeterFactorDigits(
+      Number(initial.meterFactorDigits) || DEFAULT_METER_FACTOR_DIGITS,
+    ),
+  );
   const [meterKFactorFound, setMeterKFactorFound] = useState(
     text(initial.meterKFactorFound) || text(initial.meterKFactor),
   );
@@ -725,6 +738,7 @@ export function CalibEditor({
         workingPrinciple,
         measurementUnit,
         cycleCount,
+        meterFactorDigits,
         meterKFactorFound,
         meterKFactorLeft,
         measurementUncertainty,
@@ -760,6 +774,7 @@ export function CalibEditor({
       workingPrinciple,
       measurementUnit,
       cycleCount,
+      meterFactorDigits,
       meterKFactorFound,
       meterKFactorLeft,
       measurementUncertainty,
@@ -848,7 +863,7 @@ export function CalibEditor({
       id: newId(`pt${i}`),
       flowRate: "",
       flowUnit: pt.flowUnit,
-      oldMeterFactor: fmtFactor(pt.oldMeterFactor),
+      oldMeterFactor: fmtFactor(pt.oldMeterFactor, meterFactorDigits),
       verification: pt.verification.map((run) => ({
         id: newId("run"),
         standardVolume: fmtVol(run.standardVolume),
@@ -856,7 +871,10 @@ export function CalibEditor({
       })),
       conferences: pt.conferences.map((conf) => ({
         id: newId("conf"),
-        meterFactorApplied: fmtFactor(conf.meterFactorApplied),
+        meterFactorApplied: fmtFactor(
+          conf.meterFactorApplied,
+          meterFactorDigits,
+        ),
         runs: conf.runs.map((run) => ({
           id: newId("run"),
           standardVolume: fmtVol(run.standardVolume),
@@ -865,10 +883,10 @@ export function CalibEditor({
       })),
     }));
     setPoints(nextPoints);
-    setMeterKFactorFound(fmtFactor(result.oldFactor));
-    setMeterKFactorLeft(fmtFactor(result.leftFactor));
+    setMeterKFactorFound(fmtFactor(result.oldFactor, meterFactorDigits));
+    setMeterKFactorLeft(fmtFactor(result.leftFactor, meterFactorDigits));
     setGenMessage(
-      `Gerado: ${nextPoints.length} vazão(ões) · Mf verif. médio ${formatCalibNumber(result.verificationMeanMf, 6)} · sugerido ${formatCalibNumber(result.suggestedLeft, 6)} · rep. ${formatPercent(result.verificationRepeatabilityPct, 3)}`,
+      `Gerado: ${nextPoints.length} vazão(ões) · Mf verif. médio ${formatCalibNumber(result.verificationMeanMf, meterFactorDigits)} · sugerido ${formatCalibNumber(result.suggestedLeft, meterFactorDigits)} · rep. ${formatPercent(result.verificationRepeatabilityPct, 3)}`,
     );
   }
 
@@ -1267,6 +1285,40 @@ export function CalibEditor({
           <h2 className="mt-1 font-serif text-xl text-navy">
             Fator K e incerteza
           </h2>
+          <div className="mt-4">
+            <p className="text-[11px] uppercase tracking-wide text-navy/45">
+              Casas decimais do Mf (fator)
+            </p>
+            <p className="mt-1 text-sm text-navy/55">
+              Escolha 4 ou 5 — o certificado e a bancada usam essa regra.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {([4, 5] as const).map((digits) => (
+                <button
+                  key={digits}
+                  type="button"
+                  onClick={() => {
+                    setMeterFactorDigits(digits);
+                    const found = parseCalibNumber(meterKFactorFound);
+                    const left = parseCalibNumber(meterKFactorLeft);
+                    if (found != null) {
+                      setMeterKFactorFound(fmtFactor(found, digits));
+                    }
+                    if (left != null) {
+                      setMeterKFactorLeft(fmtFactor(left, digits));
+                    }
+                  }}
+                  className={
+                    meterFactorDigits === digits
+                      ? "rounded-xl bg-navy px-3 py-1.5 text-sm font-semibold text-brass"
+                      : "rounded-xl border border-navy/15 bg-white px-3 py-1.5 text-sm font-semibold text-navy hover:border-brass/40"
+                  }
+                >
+                  {digits} casas
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             <label className="block text-sm">
               <span className="text-[11px] uppercase tracking-wide text-navy/45">
@@ -1673,13 +1725,13 @@ export function CalibEditor({
 
                 <div className="mt-3 flex flex-wrap gap-2 text-sm">
                   <span className="rounded-xl bg-paper px-3 py-1.5">
-                    Mf médio {formatCalibNumber(meanMf, 6)}
+                    Mf médio {formatCalibNumber(meanMf, meterFactorDigits)}
                   </span>
                   <span className="rounded-xl bg-paper px-3 py-1.5">
                     Rep. {formatPercent(rep, 3)}
                   </span>
                   <span className="rounded-xl bg-navy px-3 py-1.5 font-semibold text-brass">
-                    Novo {formatCalibNumber(suggested, 6)}
+                    Novo {formatCalibNumber(suggested, meterFactorDigits)}
                   </span>
                 </div>
 
@@ -1735,7 +1787,7 @@ export function CalibEditor({
                           />
                         </label>
                         <div className="flex items-end pb-2 text-xs font-semibold text-navy">
-                          Mf {formatCalibNumber(mf, 6)}
+                          Mf {formatCalibNumber(mf, meterFactorDigits)}
                         </div>
                         <div className="flex items-end justify-between gap-2 pb-2 text-xs text-navy/70">
                           <span>{formatPercent(err, 3)}</span>
@@ -1869,7 +1921,7 @@ export function CalibEditor({
                               />
                             </label>
                             <div className="flex items-end pb-2 text-xs font-semibold text-navy">
-                              Mf {formatCalibNumber(mf, 6)}
+                              Mf {formatCalibNumber(mf, meterFactorDigits)}
                             </div>
                             <div className="flex items-end pb-2 text-xs text-navy/70">
                               {formatPercent(err, 3)}

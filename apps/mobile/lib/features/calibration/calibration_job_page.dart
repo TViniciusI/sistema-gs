@@ -1348,7 +1348,8 @@ class _CalibrationJobPageState extends State<CalibrationJobPage> {
   void _maybeAdoptTypedFactorDigits(String raw) {
     final places = decimalPlacesFromTypedNumber(raw);
     if (places == null) return;
-    if (places < 3 || places > 6) return;
+    // Alinha aos chips oficiais: 4 ou 5 casas (não sobe para 6 no certificado).
+    if (places != 4 && places != 5) return;
     if (places == job.mfDigits) return;
     // Só muda a regra de exibição; o chip 4/5 é que recalcula os fatores.
     _patch(job.copyWith(meterFactorDigits: places));

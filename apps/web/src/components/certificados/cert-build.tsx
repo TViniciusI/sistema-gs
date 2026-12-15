@@ -16,6 +16,7 @@ import {
   DEFAULT_TECHNICIAN_CARGO,
   fmt,
   fmtFactor,
+  fmtFactorText,
   formatCnpj,
   gsCertPrint,
   pct,
@@ -1077,7 +1078,7 @@ function calibrationFactorBar(
           { c: "", cls: "gc-gold gc-factor-blank" },
           ...factors.map((f) => fmt(f, digits)),
           fmt(mean, digits),
-          ...(showK ? [kValue] : []),
+          ...(showK ? [fmtFactorText(kValue, digits)] : []),
         ],
       },
     ],
@@ -1209,6 +1210,7 @@ function genericTable(job: CalibrationJob): Unit {
   const isTemp = isTempKind(job);
   const isDensity = job.kind === "density";
   const points = filledGenericPoints(job);
+  const digits = mfDigits(job);
   const showFactors = points.some(
     (p) => p.oldFactor !== null || p.newValue !== null,
   );
@@ -1241,7 +1243,10 @@ function genericTable(job: CalibrationJob): Unit {
           fmt(row.meanInstrument, 2),
           fmt(tempRowError(row), 2),
           ...(showFactors
-            ? [fmtFactor(row.oldFactor), fmtFactor(row.newValue)]
+            ? [
+                fmtFactor(row.oldFactor, digits),
+                fmtFactor(row.newValue, digits),
+              ]
             : []),
           `${row.cycleCount}`,
         ],
@@ -1272,7 +1277,10 @@ function genericTable(job: CalibrationJob): Unit {
           fmt(genericStats.meanError(point), 3),
           uDisplay,
           ...(showFactors
-            ? [fmtFactor(point.oldFactor), fmtFactor(point.newValue)]
+            ? [
+                fmtFactor(point.oldFactor, digits),
+                fmtFactor(point.newValue, digits),
+              ]
             : []),
         ],
       })),
@@ -1310,7 +1318,10 @@ function genericTable(job: CalibrationJob): Unit {
             ? [fmt(genericStats.meanConferenceError(point), 3)]
             : []),
           ...(showFactors
-            ? [fmtFactor(point.oldFactor), fmtFactor(point.newValue)]
+            ? [
+                fmtFactor(point.oldFactor, digits),
+                fmtFactor(point.newValue, digits),
+              ]
             : []),
           `${filledCycles}${filledConf > 0 ? ` + ${filledConf} conf.` : ""}`,
         ],

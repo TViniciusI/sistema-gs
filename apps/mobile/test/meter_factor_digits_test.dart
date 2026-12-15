@@ -15,6 +15,14 @@ void main() {
     expect(formatCalibNumber(1.0156, digits: 5), '1,01560');
   });
 
+  test('clampMeterFactorDigits só permite 4 ou 5', () {
+    expect(clampMeterFactorDigits(3), 4);
+    expect(clampMeterFactorDigits(4), 4);
+    expect(clampMeterFactorDigits(5), 5);
+    expect(clampMeterFactorDigits(6), 5);
+    expect(clampMeterFactorDigits(null), defaultMeterFactorDigits);
+  });
+
   test('fator deixado respeita meterFactorDigits', () {
     final point = FlowPoint(
       id: 'p1',
