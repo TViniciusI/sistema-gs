@@ -189,5 +189,8 @@ export function draftFromSeed(seed: ProposalSeed): ProposalDraft {
     payments: [...DEFAULT_PAYMENTS],
     signerName: "Cleber Guimarães",
     signerRole: "Diretor / Técnico em Instrumentação Industrial",
+    signatureMode: "electronic",
+    status: "rascunho",
+    updatedAt: new Date().toISOString(),
   };
 }
