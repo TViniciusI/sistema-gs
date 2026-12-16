@@ -15,6 +15,7 @@ import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
   formatBrl,
+  formatBrlInput,
   hasPrices,
   itemTotal,
   proposalSubtotal,
@@ -31,6 +32,13 @@ import { AD_HOC_CLIENT_ID, type ProposalSeed } from "@/lib/proposta/seed";
 import { ProposalDocument } from "./proposal-document";
 
 const STORAGE_PREFIX = "gs-proposta:v2:";
+const APPROVAL_PREFIX = "gs-proposta-aprovacao:v1:";
+
+export type ExistingOsLite = {
+  id: string;
+  number: string;
+  status: string;
+};
 
 const inputClass =
   "w-full rounded-xl border border-navy/10 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-brass";
@@ -81,12 +89,14 @@ function Grid({ children }: { children: ReactNode }) {
 function TextInput({
   value,
   onChange,
+  onBlur,
   placeholder,
   type = "text",
   inputMode,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   type?: string;
   inputMode?: "decimal" | "numeric" | "text";
@@ -99,6 +109,30 @@ function TextInput({
       value={value}
       placeholder={placeholder}
       onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+      onBlur={onBlur}
+    />
+  );
+}
+
+function MoneyInput({
+  value,
+  onChange,
+  placeholder = "0,00",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <TextInput
+      value={value}
+      inputMode="decimal"
+      placeholder={placeholder}
+      onChange={(raw) => onChange(formatBrlInput(raw))}
+      onBlur={() => {
+        if (!value.trim()) return;
+        onChange(formatBrlInput(value, true));
+      }}
     />
   );
 }
@@ -155,7 +189,19 @@ function loadSaved(clientId: string): ProposalDraft | null {
     if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
       return null;
     }
-    return parsed as ProposalDraft;
+    const draft = parsed as ProposalDraft;
+    return {
+      ...draft,
+      items: (draft.items || []).map((item) => ({
+        ...item,
+        unitValue: item.unitValue?.trim()
+          ? formatBrlInput(item.unitValue, true)
+          : "",
+      })),
+      discount: draft.discount?.trim()
+        ? formatBrlInput(draft.discount, true)
+        : draft.discount || "",
+    };
   } catch {
     return null;
   }
@@ -165,8 +211,22 @@ type Tab = "dados" | "previa";
 
 const subscribeNothing = () => () => {};
 
+function loadAlreadyApproved(clientId: string): boolean {
+  try {
+    return window.localStorage.getItem(APPROVAL_PREFIX + clientId) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** O rascunho mora no navegador: só monta o editor depois da hidratação. */
-export function ProposalEditor({ seed }: { seed: ProposalSeed }) {
+export function ProposalEditor({
+  seed,
+  existingOrders = [],
+}: {
+  seed: ProposalSeed;
+  existingOrders?: ExistingOsLite[];
+}) {
   const mounted = useSyncExternalStore(
     subscribeNothing,
     () => true,
@@ -179,10 +239,16 @@ export function ProposalEditor({ seed }: { seed: ProposalSeed }) {
       </div>
     );
   }
-  return <ProposalEditorInner seed={seed} />;
+  return <ProposalEditorInner seed={seed} existingOrders={existingOrders} />;
 }
 
-function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
+function ProposalEditorInner({
+  seed,
+  existingOrders,
+}: {
+  seed: ProposalSeed;
+  existingOrders: ExistingOsLite[];
+}) {
   const router = useRouter();
   const [saved] = useState(() => loadSaved(seed.clientId));
   const [draft, setDraft] = useState<ProposalDraft>(
@@ -190,6 +256,9 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
   );
   const [restored, setRestored] = useState(saved !== null);
   const [tab, setTab] = useState<Tab>("dados");
+  const [alreadyApproved, setAlreadyApproved] = useState(() =>
+    loadAlreadyApproved(seed.clientId),
+  );
 
   useEffect(() => {
     try {
@@ -277,6 +346,23 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     setRestored(false);
   };
 
+  const osQuery = () =>
+    new URLSearchParams({
+      proposta: draft.number,
+      ...(seed.clientId === AD_HOC_CLIENT_ID
+        ? { nome: draft.clientName, cnpj: draft.cnpj }
+        : { cliente: seed.clientId }),
+    }).toString();
+
+  const markAlreadyApproved = () => {
+    try {
+      window.localStorage.setItem(APPROVAL_PREFIX + seed.clientId, "1");
+    } catch {
+      /* segue na tela mesmo sem gravar o aviso */
+    }
+    setAlreadyApproved(true);
+  };
+
   const approve = () => {
     if (
       !window.confirm(
@@ -285,13 +371,19 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
     ) {
       return;
     }
-    const query = new URLSearchParams({
-      proposta: draft.number,
-      ...(seed.clientId === AD_HOC_CLIENT_ID
-        ? { nome: draft.clientName, cnpj: draft.cnpj }
-        : { cliente: seed.clientId }),
-    });
-    router.push(`/os/nova?${query.toString()}`);
+    markAlreadyApproved();
+    router.push(`/os/nova?${osQuery()}`);
+  };
+
+  const approveWithoutNewOs = () => {
+    if (
+      !window.confirm(
+        "O cliente já aprovou e a OS já existe (ou já foi aberta)? Marcamos a proposta como aprovada e você continua a revisão aqui — sem gerar outra OS.",
+      )
+    ) {
+      return;
+    }
+    markAlreadyApproved();
   };
 
   const print = () => {
@@ -322,22 +414,48 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
       </div>
 
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-white px-4 py-3">
-        <div>
+        <div className="min-w-[16rem] flex-1">
           <p className="text-sm font-semibold text-navy">
             Aprovação do cliente
           </p>
           <p className="text-xs text-navy/55">
-            Envie a proposta ao cliente. Só depois da aprovação gere a OS, já
-            com os dados dele preenchidos.
+            {alreadyApproved
+              ? "Cliente já aprovou. A proposta continua aberta para revisão — não geramos outra OS automaticamente."
+              : "Envie a proposta ao cliente. Depois da aprovação, gere a OS — ou marque que já estava aprovada, se a OS já existir."}
           </p>
+          {alreadyApproved && existingOrders.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {existingOrders.slice(0, 4).map((os) => (
+                <Link
+                  key={os.id}
+                  href={`/os/${encodeURIComponent(os.id)}`}
+                  className="rounded-lg border border-navy/15 bg-paper px-2.5 py-1 text-xs font-medium text-navy hover:border-brass/40"
+                >
+                  OS GS {os.number}
+                  {os.status ? ` · ${os.status}` : ""}
+                </Link>
+              ))}
+            </div>
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={approve}
-          className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
-        >
-          Cliente aprovou — gerar OS
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={approveWithoutNewOs}
+            className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
+          >
+            {alreadyApproved
+              ? "Já aprovado — revisão em andamento"
+              : "Já aprovado — OS já existente"}
+          </button>
+          <button
+            type="button"
+            onClick={approve}
+            className="rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-brass hover:bg-navy-2"
+          >
+            Cliente aprovou — gerar OS
+          </button>
+        </div>
       </div>
 
       <div className="no-print mb-5 flex flex-wrap items-center gap-3">
@@ -690,10 +808,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
                   />
                 </Field>
                 <Field label="Valor unit. (R$)">
-                  <TextInput
+                  <MoneyInput
                     value={item.unitValue}
-                    inputMode="decimal"
-                    placeholder="0,00"
                     onChange={(unitValue) => patchItem(item.id, { unitValue })}
                   />
                 </Field>
@@ -739,10 +855,8 @@ function ProposalEditorInner({ seed }: { seed: ProposalSeed }) {
             </SmallButton>
             <Grid>
               <Field label="Desconto (R$)">
-                <TextInput
+                <MoneyInput
                   value={draft.discount}
-                  inputMode="decimal"
-                  placeholder="0,00"
                   onChange={(discount) => patch({ discount })}
                 />
               </Field>

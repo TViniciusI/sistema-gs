@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { ProposalEditor } from "@/components/proposta/proposal-editor";
-import { getCampoClient } from "@/lib/campo-data";
+import { getCampoClient, listCampoOrders } from "@/lib/campo-data";
 import {
   AD_HOC_CLIENT_ID,
   blankProposalSeed,
@@ -23,6 +23,17 @@ export default async function PropostaPage({
   const client = adHoc ? null : await getCampoClient(id);
   if (!adHoc && !client) notFound();
   const seed = client ? buildProposalSeed(client, today) : blankProposalSeed(today);
+  const clientName = (client?.name || "").trim().toLowerCase();
+  const existingOrders = clientName
+    ? (await listCampoOrders())
+        .filter((os) => os.clientName.trim().toLowerCase() === clientName)
+        .slice(0, 8)
+        .map((os) => ({
+          id: os.id,
+          number: os.number,
+          status: os.status,
+        }))
+    : [];
 
   return (
     <div>
@@ -37,7 +48,7 @@ export default async function PropostaPage({
           }
         />
       </div>
-      <ProposalEditor seed={seed} />
+      <ProposalEditor seed={seed} existingOrders={existingOrders} />
     </div>
   );
 }
