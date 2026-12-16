@@ -16,6 +16,7 @@ import {
   itemTotal,
   parseBrl,
   proposalNumberLabel,
+  proposalSignatureStamp,
   proposalSubtotal,
   proposalTotal,
   servicesWithMode,
@@ -527,6 +528,9 @@ function Investment({ draft }: { draft: ProposalDraft }) {
 
 function Conclusion({ draft }: { draft: ProposalDraft }) {
   const client = draft.clientName.trim() || "a contratante";
+  const mode = draft.signatureMode || "line";
+  const who = draft.signerName.trim() || "—";
+  const role = draft.signerRole.trim();
   return (
     <div className="pp-signature">
       <Title>Conclusão</Title>
@@ -544,9 +548,32 @@ function Conclusion({ draft }: { draft: ProposalDraft }) {
       <p className="pp-para" style={{ marginTop: "12pt", fontWeight: 700 }}>
         Agradeço sua atenção.
       </p>
-      <div className="rule" />
-      <div className="name">{draft.signerName}</div>
-      <div className="role">Cargo: {draft.signerRole}</div>
+      {mode === "electronic" ? (
+        <div className="pp-e-stamp">
+          <div className="pp-e-stamp-label">Assinado eletronicamente por:</div>
+          <div className="pp-e-stamp-name">{who}</div>
+          {role ? <div className="pp-e-stamp-line">Cargo: {role}</div> : null}
+          <div className="pp-e-stamp-line">
+            Data: {proposalSignatureStamp(draft.issueDate)}
+          </div>
+          <div className="pp-e-stamp-line">
+            {GS_COMPANY.legalName} CNPJ:
+            <br />
+            {GS_COMPANY.cnpj}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="rule" />
+          {mode === "digital" ? (
+            <div className="pp-digital-space">
+              Espaço para assinatura digital ICP-Brasil
+            </div>
+          ) : null}
+          <div className="name">{who}</div>
+          {role ? <div className="role">Cargo: {role}</div> : null}
+        </>
+      )}
       <div style={{ marginTop: "12pt" }}>
         <Pairs
           rows={[

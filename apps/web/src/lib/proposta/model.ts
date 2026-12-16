@@ -2,6 +2,9 @@ export type ServiceMode = "included" | "optional" | "off";
 
 export type ConnectionsMode = "both" | "withoutTechnician" | "withTechnician";
 
+/** Assinatura no PDF da proposta (igual à lógica dos certificados/RDO). */
+export type ProposalSignatureMode = "line" | "electronic" | "digital";
+
 export type ProposalService = {
   id: ServiceId;
   title: string;
@@ -66,6 +69,13 @@ export type ProposalDraft = {
 
   signerName: string;
   signerRole: string;
+  /**
+   * Como a assinatura aparece no PDF impresso.
+   * - `line`: só o nome/cargo sob a linha (comportamento antigo)
+   * - `electronic`: carimbo "Assinado eletronicamente por…"
+   * - `digital`: reserva espaço para ICP-Brasil
+   */
+  signatureMode: ProposalSignatureMode;
 };
 
 export const SERVICE_IDS = [
@@ -90,6 +100,21 @@ export const CONNECTIONS_LABELS: Record<ConnectionsMode, string> = {
   withoutTechnician: "Sem assistente técnico",
   withTechnician: "Com assistente técnico",
 };
+
+export const SIGNATURE_MODE_LABELS: Record<ProposalSignatureMode, string> = {
+  line: "Somente nome (sem carimbo)",
+  electronic: "Assinatura eletrônica",
+  digital: "Espaço para assinatura digital (ICP-Brasil)",
+};
+
+export function normalizeSignatureMode(
+  value: unknown,
+): ProposalSignatureMode {
+  if (value === "electronic" || value === "digital" || value === "line") {
+    return value;
+  }
+  return "line";
+}
 
 export const DEFAULT_PAYMENTS = [
   "20% no pedido + 20% na conclusão + 60% à 30DDL",
@@ -306,6 +331,12 @@ export function formatDateBr(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!match) return iso;
   return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+/** Carimbo estável a partir da data de emissão (America/Sao_Paulo). */
+export function proposalSignatureStamp(isoDate: string): string {
+  const br = formatDateBr(isoDate);
+  return br ? `${br} 12:00:00 -03:00` : "";
 }
 
 const MONTHS = [
