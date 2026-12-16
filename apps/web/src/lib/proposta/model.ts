@@ -281,6 +281,49 @@ export function formatBrl(value: number): string {
   return `${value < 0 ? "-" : ""}R$ ${grouped},${frac}`;
 }
 
+/**
+ * Máscara de digitação BR: `9000` → `9.000`, `10800,5` → `10.800,5`.
+ * Com `complete`, fecha em duas casas: `9.000,00`.
+ */
+export function formatBrlInput(raw: string, complete = false): string {
+  const text = String(raw ?? "").replace(/[^\d,.]/g, "");
+  if (!text) return "";
+
+  const lastComma = text.lastIndexOf(",");
+  const lastDot = text.lastIndexOf(".");
+  let intDigits = "";
+  let fracDigits = "";
+  let hasDecimal = false;
+
+  if (lastComma >= 0 && lastComma > lastDot) {
+    hasDecimal = true;
+    intDigits = text.slice(0, lastComma).replace(/\D/g, "");
+    fracDigits = text.slice(lastComma + 1).replace(/\D/g, "").slice(0, 2);
+  } else if (
+    lastDot >= 0 &&
+    lastComma < 0 &&
+    text.indexOf(".") === lastDot &&
+    /^\d{1,2}$/.test(text.slice(lastDot + 1))
+  ) {
+    // "9000.5" / "9000.50" — ponto decimal, não milhar.
+    hasDecimal = true;
+    intDigits = text.slice(0, lastDot).replace(/\D/g, "");
+    fracDigits = text.slice(lastDot + 1).replace(/\D/g, "").slice(0, 2);
+  } else {
+    intDigits = text.replace(/\D/g, "");
+  }
+
+  if (!intDigits && !hasDecimal && !complete) return "";
+  intDigits = intDigits.replace(/^0+(?=\d)/, "");
+  if (!intDigits) intDigits = "0";
+  const grouped = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (complete) {
+    return `${grouped},${(fracDigits + "00").slice(0, 2)}`;
+  }
+  if (hasDecimal) return `${grouped},${fracDigits}`;
+  return grouped;
+}
+
 /** Aceita "1.234,56", "1234,56", "1234.56" e "R$ 1.234,56". */
 export function parseBrl(raw: string): number {
   let text = String(raw ?? "").replace(/[^0-9,.\-]/g, "");
