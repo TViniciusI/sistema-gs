@@ -30,4 +30,54 @@ void main() {
       'Felipe Souza',
     );
   });
+
+  test('equipe da OS vira um signatário, o responsável técnico', () {
+    expect(
+      preferredCalibrationTechnician(
+        osTechnicianName: 'Cleber Guimarães, Felipe Souza',
+        userName: 'Amanda Meline',
+        funcoes: {
+          'cleber': 'Responsável técnico',
+          'felipe': 'Suporte Técnico',
+        },
+      ),
+      'Cleber Guimarães',
+    );
+
+    expect(
+      certificateSignatory(
+        stored: 'Amanda Meline',
+        osTechnicianName: 'Cleber Guimarães, Felipe Souza',
+        funcoes: {
+          'cleber': 'Responsável técnico',
+          'felipe': 'Suporte Técnico',
+        },
+      ),
+      'Cleber Guimarães',
+    );
+
+    expect(
+      certificateSignatory(
+        stored: 'Cleber Guimarães, Felipe Souza',
+        osTechnicianName: 'Cleber Guimarães, Felipe Souza',
+        funcoes: {
+          'cleber': 'Responsável técnico',
+          'felipe': 'Suporte Técnico',
+        },
+      ),
+      'Cleber Guimarães',
+    );
+
+    expect(
+      certificateSignatory(
+        stored: 'Felipe Souza',
+        osTechnicianName: 'Cleber Guimarães, Felipe Souza',
+        funcoes: {
+          'cleber': 'Responsável técnico',
+          'felipe': 'Suporte Técnico',
+        },
+      ),
+      'Felipe Souza',
+    );
+  });
 }

@@ -283,6 +283,7 @@ class _CalibrationFromOsPageState extends State<CalibrationFromOsPage> {
         osTechnicianName: os.technicianName,
         userName: user?.name ?? '',
         userIsDeveloper: user?.isDeveloper == true,
+        funcoes: os.rdo.technicianFuncoes,
       ),
     );
     setState(() => _busy = true);

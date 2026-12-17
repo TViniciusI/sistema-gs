@@ -87,6 +87,11 @@ class _CalibrationJobPageState extends State<CalibrationJobPage> {
       final before = _withTelemetryDefaults(
         CalibrationStore.instance.byId(widget.jobId) ?? _job,
       );
+      final osId = before?.osId.trim() ?? '';
+      if (osId.isNotEmpty) {
+        await FieldStore.instance.hydrateOs(osId);
+        if (!mounted) return;
+      }
       await CalibrationCatalog.instance.load();
       if (!mounted) return;
       if (before == null) return;
@@ -563,8 +568,12 @@ class _CalibrationJobPageState extends State<CalibrationJobPage> {
       }
     }
 
-    if (job.technicianName.trim().isNotEmpty) {
-      addName(job.technicianName);
+    final storedSigner = job.technicianName.trim();
+    if (storedSigner.isNotEmpty && !storedSigner.contains(',')) {
+      final onTeam = list.any(
+        (item) => personFirstKey(item) == personFirstKey(storedSigner),
+      );
+      if (list.isEmpty || onTeam) addName(storedSigner);
     }
     return list;
   }

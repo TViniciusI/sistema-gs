@@ -23,6 +23,10 @@ import {
   certificateCalibrationDate,
   nextCalibrationDateFrom,
 } from "@/lib/certificado/dates";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+} from "@/lib/certificado/signatory";
 
 function text(value: unknown) {
   return String(value ?? "").trim();
@@ -113,11 +117,11 @@ export async function createOrOpenCalibFromSlotAction(input: {
   const kind = slotLite.kind || text(rawSlot.kind) || "volumetric";
   const clientName =
     os.clientName || text(rdo.client) || text(rdo.clientName) || "";
-  const technicianName =
-    profile.full_name ||
-    os.technicianName ||
-    text(rdo.technicianName) ||
-    "";
+  const technicianName = certificateSignatory({
+    stored: "",
+    osTechnicianName: os.technicianName || text(rdo.technicianName),
+    funcoes: osFuncoesFromRaw(os.raw),
+  });
 
   const payload: Record<string, unknown> = {
     id,
