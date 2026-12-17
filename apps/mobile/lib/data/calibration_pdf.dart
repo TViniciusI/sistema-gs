@@ -106,6 +106,13 @@ String calibrationPdfFileName(
   return 'Certificado_$safe.pdf';
 }
 
+/// Libera o event loop no Flutter Web para o Chrome não marcar a página como
+/// "não está respondendo" durante geração/junção pesada de PDF.
+Future<void> yieldForPdfUi() async {
+  await Future<void>.delayed(Duration.zero);
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+}
+
 /// Junta vários certificados em um único PDF (páginas na ordem recebida).
 Future<Uint8List> mergeCalibrationPdfs(List<Uint8List> parts) async {
   if (parts.isEmpty) {
@@ -116,6 +123,7 @@ Future<Uint8List> mergeCalibrationPdfs(List<Uint8List> parts) async {
   final out = sf.PdfDocument();
   try {
     sf.PdfSection? section;
+    var pageCount = 0;
     for (final bytes in parts) {
       final src = sf.PdfDocument(inputBytes: bytes);
       try {
@@ -132,10 +140,15 @@ Future<Uint8List> mergeCalibrationPdfs(List<Uint8List> parts) async {
               .add()
               .graphics
               .drawPdfTemplate(template, const Offset(0, 0));
+          pageCount++;
+          if (pageCount % 3 == 0) {
+            await yieldForPdfUi();
+          }
         }
       } finally {
         src.dispose();
       }
+      await yieldForPdfUi();
     }
     return Uint8List.fromList(await out.save());
   } finally {
@@ -229,32 +242,28 @@ Future<Uint8List> buildCalibrationCertificate(
             pw.SizedBox(height: 6),
             _meansTable(job, found: true),
           ]),
-          if (_chartPoints(job).isNotEmpty)
-            gsKeep([
-              gsSectionBar('Representação Gráfica dos Resultados'),
-              _errorChart(job),
-            ]),
+          if (_chartPoints(job).isNotEmpty) ...[
+            gsSectionBar('Representação Gráfica dos Resultados'),
+            _errorChart(job),
+          ],
           gsKeep([
             gsSectionBar('Valores Encontrados'),
             _coriolisMeterFactorBlock(job, found: true),
             _calibrationFactorBar(job, found: true),
           ]),
-          gsKeep([
-            gsSectionBar('Resultados das Medições com os fatores encontrados'),
-            _runsTable(job, found: true),
-          ]),
+          // Tabela grande fora do Inseparable: evita travar o package:pdf no Web.
+          gsSectionBar('Resultados das Medições com os fatores encontrados'),
+          _runsTable(job, found: true),
             gsKeep([
               gsSectionBar('Valores Deixados'),
               _coriolisMeterFactorBlock(job, found: false),
               _calibrationFactorBar(job, found: false),
             ]),
           if (_hasLeftValues(job))
-            gsKeep([
-              gsSectionBar(
-                'Resultados das Medições com os novos fatores aplicado na calibração',
-              ),
-              _runsTable(job, found: false),
-            ]),
+            gsSectionBar(
+              'Resultados das Medições com os novos fatores aplicado na calibração',
+            ),
+            _runsTable(job, found: false),
           gsKeep([
             gsSectionBar('Informações do resultado'),
             gsBulletList(
@@ -343,15 +352,12 @@ Future<Uint8List> buildCalibrationCertificate(
                     ],
             _genericTable(job),
           ]),
-          if (_genericChartPoints(job).isNotEmpty)
-            gsKeep([
-              gsSectionBar('Representação Gráfica dos Resultados'),
-              _genericChart(job),
-            ]),
-          gsKeep([
-            gsSectionBar('Resultados das Medições'),
-            _genericRunsTable(job),
-          ]),
+          if (_genericChartPoints(job).isNotEmpty) ...[
+            gsSectionBar('Representação Gráfica dos Resultados'),
+            _genericChart(job),
+          ],
+          gsSectionBar('Resultados das Medições'),
+          _genericRunsTable(job),
           gsKeep([
             gsSectionBar('Informações do resultado'),
                   gsBulletList(_genericNotes(job)),
@@ -392,7 +398,9 @@ Future<Uint8List> buildCalibrationCertificate(
       ],
     ),
   );
+  await yieldForPdfUi();
   final saved = await doc.save();
+  await yieldForPdfUi();
   return Uint8List.fromList(saved);
 }
 

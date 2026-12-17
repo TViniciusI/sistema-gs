@@ -2277,6 +2277,10 @@ class _CloudCalibrationsSheetState extends State<_CloudCalibrationsSheet> {
             .map((j) => j.osNumber.trim())
             .firstWhere((v) => v.isNotEmpty, orElse: () => ''),
         withSignature: signed,
+        onProgress: (message) {
+          if (!mounted) return;
+          widget.onToast(message);
+        },
       );
       final fileName = calibrationBundleFileName(
         osNumber: selectedJobs.first.osNumber,

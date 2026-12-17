@@ -967,6 +967,10 @@ class _OsHubPageState extends State<OsHubPage> {
         clientName: os.rdo.client,
         osNumber: os.number,
         withSignature: signed,
+        onProgress: (message) {
+          if (!mounted) return;
+          _toast(context, message);
+        },
       );
       final fileName = calibrationBundleFileName(
         osNumber: os.number,
