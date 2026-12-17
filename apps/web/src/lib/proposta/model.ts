@@ -64,8 +64,36 @@ export type ProposalDraft = {
   taxes: string;
   payments: string[];
 
+  /** Textos da seção Critérios de Aceitação. O PDF usa o que estiver aqui. */
+  acceptanceCriteria: ProposalAcceptanceCriteria;
+  coverSubtitle: string;
+  aboutCompany: string;
+  /** Uma linha por objetivo. */
+  objectives: string;
+  mission: string;
+  vision: string;
+  qualityPolicy: string;
+  connectionsWithoutText: string;
+  connectionsWithText: string;
+  conclusionP1: string;
+  conclusionP2: string;
+  conclusionThanks: string;
+  /** Listas de documentos, uma linha por item. Em branco, o PDF usa a lista automática. */
+  documentsStandards: string;
+  documentsInstruments: string;
+  documentsNorms: string;
+
   signerName: string;
   signerRole: string;
+};
+
+export type ProposalAcceptanceCriteria = {
+  volumetricTitle: string;
+  volumetric: string;
+  densityTitle: string;
+  density: string;
+  temperatureTitle: string;
+  temperature: string;
 };
 
 export const SERVICE_IDS = [
@@ -96,14 +124,31 @@ export const DEFAULT_PAYMENTS = [
   "100% a 21 DDL",
 ];
 
-export const ACCEPTANCE_CRITERIA = {
+export const ACCEPTANCE_CRITERIA: ProposalAcceptanceCriteria = {
+  volumetricTitle: "Calibração Volumétrica",
   volumetric:
     "Em 2 repetições de cada vazão com erro de até 0,05% ou conforme manual do equipamento. Em caso de não conformidade do equipamento será informada ao responsável da base e emitido o certificado de calibração de não conformidade;",
+  densityTitle: "Calibração de Densidade",
   density:
     "O erro máximo admissível na calibração da densidade para medidores Coriolis é de até 1,0 kg/m³;",
+  temperatureTitle: "Calibração de Temperatura / Malha de Temperatura",
   temperature:
     "O erro máximo admissível na calibração de um sensor PT100 segue os limites de tolerância definidos pela norma internacional IEC 60751, Classe B de até 0,30ºC.",
-} as const;
+};
+
+export const DEFAULT_CONNECTIONS_WITHOUT =
+  "Responsabilidade da empresa contratante com apoio do técnico da contratada, sendo necessário 1 pessoal da base para ficar no Preset e no apoio durante toda a calibração;";
+
+export const DEFAULT_CONNECTIONS_WITH =
+  "Responsabilidade da empresa contratada com apoio da contratante, sendo necessário 1 operador para ficar em cima do CT ou acompanhando durante a calibração;";
+
+export const DEFAULT_CONCLUSION_P1 =
+  "Esperamos ansiosamente trabalhar com {cliente} e apoiar seus esforços de aprimoramento da automação e controle de processos. Acreditamos ser possível enfrentar os desafios futuros e estar prontos para trabalhar em parceria com você para oferecer uma solução eficaz de suporte de assistência técnica.";
+
+export const DEFAULT_CONCLUSION_P2 =
+  "Aproveito a oportunidade para me colocar à sua disposição para quaisquer esclarecimentos adicionais que se fizerem necessários, subscrevemo-nos.";
+
+export const DEFAULT_CONCLUSION_THANKS = "Agradeço sua atenção.";
 
 export const GS_COMPANY = {
   legalName: "GS SOLUÇÕES LTDA",
@@ -246,6 +291,140 @@ export function hasService(
 
 export function servicesWithMode(draft: ProposalDraft, mode: ServiceMode) {
   return draft.services.filter((service) => service.mode === mode);
+}
+
+function present(value: unknown, fallback: string): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+export function linesToList(raw: string): string[] {
+  return String(raw ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[●○\-•]\s+/, "").trim())
+    .filter(Boolean);
+}
+
+export function defaultDocumentLists(
+  draft: Pick<ProposalDraft, "services">,
+): {
+  standards: string;
+  instruments: string;
+  norms: string;
+} {
+  const hasVolumetric = hasService(draft as ProposalDraft, "volumetric");
+  const hasDensity = hasService(draft as ProposalDraft, "density");
+  const hasTemperature =
+    hasService(draft as ProposalDraft, "temperature") ||
+    hasService(draft as ProposalDraft, "meterTemperature");
+
+  const instruments: string[] = [];
+  if (hasVolumetric) {
+    instruments.push(
+      "Certificado volumétrico rastreado dos medidores, com a utilização do Master Meter da GS SOLUÇÕES;",
+    );
+  }
+  if (hasTemperature) {
+    instruments.push(
+      "Certificado rastreado das calibrações dos sensores de temperatura e malhas;",
+    );
+  }
+  if (hasDensity) {
+    instruments.push("Certificado rastreado das calibrações de densidade;");
+  }
+  if (instruments.length === 0) {
+    instruments.push("Certificados rastreados das calibrações realizadas;");
+  }
+
+  const standards = ["Certificado acreditado dos padrões a serem utilizados;"];
+  if (hasTemperature) {
+    standards.push(
+      "Certificado rastreado do gerador de sinais e do bloco seco a serem utilizados na calibração dos PT100 e da malha de temperatura;",
+    );
+  }
+
+  const norms: string[] = [];
+  if (hasVolumetric) {
+    norms.push(
+      "Serviço de calibração volumétrica, com base na portaria do Inmetro Nº 291, de 07 de julho de 2021;",
+    );
+  }
+  if (hasTemperature || hasDensity) {
+    norms.push(
+      "Serviço de calibração de temperatura, malha e densidade com base na norma internacional IEC 60751;",
+    );
+  }
+
+  return {
+    standards: standards.join("\n"),
+    instruments: instruments.join("\n"),
+    norms: norms.join("\n"),
+  };
+}
+
+export function applyProposalPlaceholders(
+  template: string,
+  draft: Pick<ProposalDraft, "clientName">,
+): string {
+  const client = draft.clientName.trim() || "a contratante";
+  return String(template ?? "").replaceAll("{cliente}", client);
+}
+
+/** Rascunho antigo sem os textos novos continua abrindo com o texto padrão do PDF. */
+export function normalizeProposalDraft(draft: ProposalDraft): ProposalDraft {
+  const docs = defaultDocumentLists(draft);
+  const criteria = draft.acceptanceCriteria;
+  return {
+    ...draft,
+    acceptanceCriteria: {
+      volumetricTitle: present(
+        criteria?.volumetricTitle,
+        ACCEPTANCE_CRITERIA.volumetricTitle,
+      ),
+      volumetric: present(criteria?.volumetric, ACCEPTANCE_CRITERIA.volumetric),
+      densityTitle: present(
+        criteria?.densityTitle,
+        ACCEPTANCE_CRITERIA.densityTitle,
+      ),
+      density: present(criteria?.density, ACCEPTANCE_CRITERIA.density),
+      temperatureTitle: present(
+        criteria?.temperatureTitle,
+        ACCEPTANCE_CRITERIA.temperatureTitle,
+      ),
+      temperature: present(
+        criteria?.temperature,
+        ACCEPTANCE_CRITERIA.temperature,
+      ),
+    },
+    coverSubtitle: present(draft.coverSubtitle, "Empresa Especializada"),
+    aboutCompany: present(draft.aboutCompany, GS_ABOUT),
+    objectives: present(draft.objectives, GS_OBJECTIVES.join("\n")),
+    mission: present(draft.mission, GS_MISSION),
+    vision: present(draft.vision, GS_VISION),
+    qualityPolicy: present(draft.qualityPolicy, GS_QUALITY_POLICY),
+    connectionsWithoutText: present(
+      draft.connectionsWithoutText,
+      DEFAULT_CONNECTIONS_WITHOUT,
+    ),
+    connectionsWithText: present(
+      draft.connectionsWithText,
+      DEFAULT_CONNECTIONS_WITH,
+    ),
+    conclusionP1: present(draft.conclusionP1, DEFAULT_CONCLUSION_P1),
+    conclusionP2: present(draft.conclusionP2, DEFAULT_CONCLUSION_P2),
+    conclusionThanks: present(draft.conclusionThanks, DEFAULT_CONCLUSION_THANKS),
+    documentsStandards:
+      typeof draft.documentsStandards === "string"
+        ? draft.documentsStandards
+        : docs.standards,
+    documentsInstruments:
+      typeof draft.documentsInstruments === "string"
+        ? draft.documentsInstruments
+        : docs.instruments,
+    documentsNorms:
+      typeof draft.documentsNorms === "string"
+        ? draft.documentsNorms
+        : docs.norms,
+  };
 }
 
 export function proposalNumberLabel(draft: ProposalDraft): string {

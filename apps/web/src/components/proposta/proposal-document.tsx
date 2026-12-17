@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
 import {
-  ACCEPTANCE_CRITERIA,
-  GS_ABOUT,
   GS_COMPANY,
-  GS_MISSION,
-  GS_OBJECTIVES,
-  GS_QUALITY_POLICY,
   GS_STANDARDS,
-  GS_VISION,
+  applyProposalPlaceholders,
+  linesToList,
+  normalizeProposalDraft,
   formatBrl,
   formatDateBr,
   formatDateLong,
@@ -171,7 +168,9 @@ function Cover({ draft }: { draft: ProposalDraft }) {
         <span>Técnica</span>
         <span className="accent">Comercial</span>
       </h1>
-      <div className="proposal-cover-sub">Empresa Especializada</div>
+      <div className="proposal-cover-sub">
+        {draft.coverSubtitle.trim() || "Empresa Especializada"}
+      </div>
       <div className="proposal-cover-cert">
         Proposta Nº {proposalNumberLabel(draft) || "—"}
       </div>
@@ -185,7 +184,8 @@ function Cover({ draft }: { draft: ProposalDraft }) {
   );
 }
 
-function CompanySection() {
+function CompanySection({ draft }: { draft: ProposalDraft }) {
+  const objectives = linesToList(draft.objectives);
   return (
     <>
       <Title>Dados da Empresa</Title>
@@ -219,13 +219,16 @@ function CompanySection() {
             <i />
           </div>
         </div>
-        <p className="pp-para">{GS_ABOUT}</p>
+        <p className="pp-para">{draft.aboutCompany.trim() || "—"}</p>
       </div>
       <Title>Objetivo</Title>
-      <GoldList items={GS_OBJECTIVES} />
-      <Statement title="Missão" text={GS_MISSION} />
-      <Statement title="Visão" text={GS_VISION} />
-      <Statement title="Política de Qualidade" text={GS_QUALITY_POLICY} />
+      <GoldList items={objectives.length > 0 ? objectives : ["—"]} />
+      <Statement title="Missão" text={draft.mission.trim() || "—"} />
+      <Statement title="Visão" text={draft.vision.trim() || "—"} />
+      <Statement
+        title="Política de Qualidade"
+        text={draft.qualityPolicy.trim() || "—"}
+      />
     </>
   );
 }
@@ -360,43 +363,10 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
   const truck = draft.truckResponsibility.trim();
   const showWithout = draft.connections !== "withTechnician";
   const showWith = draft.connections !== "withoutTechnician";
-
-  const instruments: string[] = [];
-  if (hasVolumetric) {
-    instruments.push(
-      "Certificado volumétrico rastreado dos medidores, com a utilização do Master Meter da GS SOLUÇÕES;",
-    );
-  }
-  if (hasTemperature) {
-    instruments.push(
-      "Certificado rastreado das calibrações dos sensores de temperatura e malhas;",
-    );
-  }
-  if (hasDensity) {
-    instruments.push("Certificado rastreado das calibrações de densidade;");
-  }
-  if (instruments.length === 0) {
-    instruments.push("Certificados rastreados das calibrações realizadas;");
-  }
-
-  const standards = ["Certificado acreditado dos padrões a serem utilizados;"];
-  if (hasTemperature) {
-    standards.push(
-      "Certificado rastreado do gerador de sinais e do bloco seco a serem utilizados na calibração dos PT100 e da malha de temperatura;",
-    );
-  }
-
-  const norms: string[] = [];
-  if (hasVolumetric) {
-    norms.push(
-      "Serviço de calibração volumétrica, com base na portaria do Inmetro Nº 291, de 07 de julho de 2021;",
-    );
-  }
-  if (hasTemperature || hasDensity) {
-    norms.push(
-      "Serviço de calibração de temperatura, malha e densidade com base na norma internacional IEC 60751;",
-    );
-  }
+  const criteria = draft.acceptanceCriteria;
+  const instruments = linesToList(draft.documentsInstruments);
+  const standards = linesToList(draft.documentsStandards);
+  const norms = linesToList(draft.documentsNorms);
 
   return (
     <>
@@ -412,22 +382,28 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
       {hasVolumetric || hasDensity || hasTemperature ? (
         <>
           <Title>Critérios de Aceitação</Title>
-          {hasVolumetric ? (
+          {hasVolumetric &&
+          (criteria.volumetricTitle.trim() || criteria.volumetric.trim()) ? (
             <Statement
-              title="Calibração Volumétrica"
-              text={ACCEPTANCE_CRITERIA.volumetric}
+              title={criteria.volumetricTitle.trim() || "Calibração Volumétrica"}
+              text={criteria.volumetric.trim() || "—"}
             />
           ) : null}
-          {hasDensity ? (
+          {hasDensity &&
+          (criteria.densityTitle.trim() || criteria.density.trim()) ? (
             <Statement
-              title="Calibração de Densidade"
-              text={ACCEPTANCE_CRITERIA.density}
+              title={criteria.densityTitle.trim() || "Calibração de Densidade"}
+              text={criteria.density.trim() || "—"}
             />
           ) : null}
-          {hasTemperature ? (
+          {hasTemperature &&
+          (criteria.temperatureTitle.trim() || criteria.temperature.trim()) ? (
             <Statement
-              title="Calibração de Temperatura / Malha de Temperatura"
-              text={ACCEPTANCE_CRITERIA.temperature}
+              title={
+                criteria.temperatureTitle.trim() ||
+                "Calibração de Temperatura / Malha de Temperatura"
+              }
+              text={criteria.temperature.trim() || "—"}
             />
           ) : null}
         </>
@@ -439,13 +415,13 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
       {showWithout ? (
         <Statement
           title="Conexões de processo – sem assistente técnico"
-          text="Responsabilidade da empresa contratante com apoio do técnico da contratada, sendo necessário 1 pessoal da base para ficar no Preset e no apoio durante toda a calibração;"
+          text={draft.connectionsWithoutText.trim() || "—"}
         />
       ) : null}
       {showWith ? (
         <Statement
           title="Conexões de processo – com assistente técnico"
-          text="Responsabilidade da empresa contratada com apoio da contratante, sendo necessário 1 operador para ficar em cima do CT ou acompanhando durante a calibração;"
+          text={draft.connectionsWithText.trim() || "—"}
         />
       ) : null}
       <Title>Documentos a serem Entregues</Title>
@@ -526,23 +502,17 @@ function Investment({ draft }: { draft: ProposalDraft }) {
 }
 
 function Conclusion({ draft }: { draft: ProposalDraft }) {
-  const client = draft.clientName.trim() || "a contratante";
   return (
     <div className="pp-signature">
       <Title>Conclusão</Title>
       <p className="pp-para">
-        Esperamos ansiosamente trabalhar com {client} e apoiar seus esforços de
-        aprimoramento da automação e controle de processos. Acreditamos ser
-        possível enfrentar os desafios futuros e estar prontos para trabalhar em
-        parceria com você para oferecer uma solução eficaz de suporte de
-        assistência técnica.
+        {applyProposalPlaceholders(draft.conclusionP1, draft)}
       </p>
       <p className="pp-para">
-        Aproveito a oportunidade para me colocar à sua disposição para quaisquer
-        esclarecimentos adicionais que se fizerem necessários, subscrevemo-nos.
+        {applyProposalPlaceholders(draft.conclusionP2, draft)}
       </p>
       <p className="pp-para" style={{ marginTop: "12pt", fontWeight: 700 }}>
-        Agradeço sua atenção.
+        {applyProposalPlaceholders(draft.conclusionThanks, draft)}
       </p>
       <div className="rule" />
       <div className="name">{draft.signerName}</div>
@@ -560,15 +530,16 @@ function Conclusion({ draft }: { draft: ProposalDraft }) {
 }
 
 export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
+  const content = normalizeProposalDraft(draft);
   return (
     <div className="proposal-doc" id="proposal-document">
-      <Cover draft={draft} />
+      <Cover draft={content} />
       <div className="proposal-body">
         <div className="proposal-strips" aria-hidden="true">
           <div className="pp-strip-l" />
           <div className="pp-strip-r" />
         </div>
-        <RunningHeader draft={draft} />
+        <RunningHeader draft={content} />
         <table className="proposal-flow">
           <thead>
             <tr>
@@ -587,13 +558,13 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           <tbody>
             <tr>
               <td>
-                <CompanySection />
+                <CompanySection draft={content} />
                 <div style={{ breakBefore: "page" }} />
-                <ClientAndScope draft={draft} />
-                <SystemsSection draft={draft} />
-                <AdditionalInfo draft={draft} />
-                <Investment draft={draft} />
-                <Conclusion draft={draft} />
+                <ClientAndScope draft={content} />
+                <SystemsSection draft={content} />
+                <AdditionalInfo draft={content} />
+                <Investment draft={content} />
+                <Conclusion draft={content} />
               </td>
             </tr>
           </tbody>

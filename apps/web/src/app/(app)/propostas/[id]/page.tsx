@@ -43,7 +43,7 @@ export default async function PropostaPage({
           title={client ? `Proposta · ${client.name}` : "Nova proposta avulsa"}
           description={
             client
-              ? "Dados do cliente já preenchidos. Complete vazões e valores, imprima no layout do book GS e, com a aprovação do cliente, gere a OS."
+              ? "Dados do cliente já preenchidos. Ajuste as quantidades do escopo e os produtos desta proposta, complete vazões e valores, imprima no layout do book GS e, com a aprovação do cliente, gere a OS."
               : "Proposta sem cadastro prévio: preencha os dados do cliente, imprima no layout do book GS e, com a aprovação, gere a OS."
           }
         />
