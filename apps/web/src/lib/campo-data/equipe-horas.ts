@@ -2,7 +2,6 @@ import {
   getCampoOrder,
   isFieldTechnicianUser,
   listCampoOrders,
-  listCampoUsers,
   parseOsRdos,
   type CampoOrder,
   type CampoUser,
@@ -25,14 +24,27 @@ function orderMentionsTech(os: CampoOrder, keys: Set<string>) {
   return [...keys].some((k) => k && blob.includes(k));
 }
 
-function inMonth(dateRaw: string, ym: string) {
+function dateKeySp(dateRaw: string): string {
   const d = new Date(dateRaw);
-  if (Number.isNaN(d.getTime())) {
-    return String(dateRaw || "").startsWith(ym);
+  if (!Number.isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "America/Sao_Paulo",
+    }).format(d);
   }
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}` === ym;
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(dateRaw || "").trim());
+  return match ? match[1] : "";
+}
+
+function inMonth(dateRaw: string, ym: string) {
+  return dateKeySp(dateRaw).startsWith(ym);
+}
+
+function inDateRange(dateRaw: string, from: string, to: string) {
+  const key = dateKeySp(dateRaw);
+  if (!key) return false;
+  if (from && key < from) return false;
+  if (to && key > to) return false;
+  return true;
 }
 
 function lunchLabel(rdo: {
@@ -69,7 +81,9 @@ export function listFieldTechnicians(users: CampoUser[]) {
 export async function buildEquipeHorasRows(input: {
   users: CampoUser[];
   techFilter?: string;
-  month: string;
+  month?: string;
+  from?: string;
+  to?: string;
 }): Promise<{
   technicians: CampoUser[];
   selected: CampoUser | null;
@@ -92,6 +106,11 @@ export async function buildEquipeHorasRows(input: {
   if (!selected) {
     return { technicians, selected: null, rows: [] };
   }
+
+  const from = (input.from || "").trim();
+  const to = (input.to || "").trim();
+  const useRange = Boolean(from || to);
+  const month = (input.month || "").trim();
 
   const selectedKeys = new Set(
     [selected.name, selected.email, selected.login]
@@ -128,7 +147,11 @@ export async function buildEquipeHorasRows(input: {
     if (normalizePersonKey(os.status) === "rascunho") continue;
     const teamHit = orderMentionsTech(os, selectedKeys);
     for (const rdo of parseOsRdos(os)) {
-      if (!inMonth(rdo.date, input.month)) continue;
+      if (useRange) {
+        if (!inDateRange(rdo.date, from, to)) continue;
+      } else if (month && !inMonth(rdo.date, month)) {
+        continue;
+      }
       const responsible = normalizePersonKey(rdo.responsibleName);
       const belongs =
         (responsible && selectedKeys.has(responsible)) ||

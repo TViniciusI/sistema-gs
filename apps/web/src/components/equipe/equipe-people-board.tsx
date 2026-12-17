@@ -97,12 +97,20 @@ export function EquipePeopleBoard({
                       </p>
                     ) : null}
                     {href ? (
-                      <Link
-                        href={href}
-                        className="mt-3 inline-flex text-sm font-semibold text-navy/70 hover:text-navy"
-                      >
-                        Abrir ficha · documentos e holerites →
-                      </Link>
+                      <div className="mt-3 flex flex-col gap-1">
+                        <Link
+                          href={href}
+                          className="inline-flex text-sm font-semibold text-navy/70 hover:text-navy"
+                        >
+                          Abrir ficha · documentos e holerites →
+                        </Link>
+                        <Link
+                          href={`${href}/carga`}
+                          className="inline-flex text-sm font-semibold text-brass hover:text-navy"
+                        >
+                          Carga horária (horas/dia e % extra) →
+                        </Link>
+                      </div>
                     ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
