@@ -24,6 +24,10 @@ import {
   type CertFluid,
 } from "@/lib/certificado/context";
 import { DEFAULT_TECHNICIAN_CARGO } from "@/lib/certificado/format";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+} from "@/lib/certificado/signatory";
 
 export const dynamic = "force-dynamic";
 
@@ -229,10 +233,19 @@ export default async function OsCertificadoEmitirPage({
     slotMap.labelDate = slot.labelDate.trim();
   }
 
-  const job = enrichFluidFromCatalog(
+  const prepared = enrichFluidFromCatalog(
     prepareCertificateJob(rawJob, slotMap, client),
     fluids.map((f) => fluidFromRaw(f.raw)),
   );
+  const signatory = certificateSignatory({
+    stored: prepared.technicianName,
+    fieldTechnicianName: prepared.fieldTechnicianName,
+    osTechnicianName: os.technicianName,
+    funcoes: osFuncoesFromRaw(os.raw),
+  });
+  const job = signatory
+    ? { ...prepared, technicianName: signatory, fieldTechnicianName: signatory }
+    : prepared;
 
   const meta = {
     number: job.number.trim() || job.id,

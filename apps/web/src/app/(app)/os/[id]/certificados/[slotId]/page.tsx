@@ -19,6 +19,10 @@ import {
   certificateCalibrationDate,
   nextCalibrationDateFrom,
 } from "@/lib/certificado/dates";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+} from "@/lib/certificado/signatory";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +79,21 @@ export default async function OsCertificadoDetailPage({
     jobId: job?.id || slot.jobId,
     osId: os.id,
   });
-  const workbench = buildCalibrationWorkbench(job?.raw);
+  const fichaSignatory = certificateSignatory({
+    stored: String(job?.raw?.technicianName ?? publicCert?.technicianName ?? ""),
+    fieldTechnicianName: String(job?.raw?.fieldTechnicianName ?? ""),
+    osTechnicianName: os.technicianName,
+    funcoes: osFuncoesFromRaw(os.raw),
+  });
+  const workbench = buildCalibrationWorkbench(
+    job?.raw
+      ? {
+          ...job.raw,
+          technicianName: fichaSignatory || job.raw.technicianName,
+          fieldTechnicianName: fichaSignatory || job.raw.fieldTechnicianName,
+        }
+      : job?.raw,
+  );
   // Overlay: data do adesivo na ficha quando o cert público ainda não a tem.
   const displayCalibrationDate = certificateCalibrationDate(
     publicCert?.calibrationDate ||
@@ -266,7 +284,16 @@ export default async function OsCertificadoDetailPage({
             </h3>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label="Procedimento" value={publicCert.procedure} />
-              <Field label="Responsável" value={publicCert.technicianName} />
+              <Field
+                label="Responsável"
+                value={
+                  certificateSignatory({
+                    stored: publicCert.technicianName,
+                    osTechnicianName: os.technicianName,
+                    funcoes: osFuncoesFromRaw(os.raw),
+                  }) || publicCert.technicianName
+                }
+              />
               <Field label="Fator K encontrado" value={publicCert.kFactorFound} />
               <Field label="Fator K deixado" value={publicCert.kFactorLeft} />
             </dl>

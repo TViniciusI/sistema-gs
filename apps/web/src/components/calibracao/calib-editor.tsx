@@ -573,10 +573,16 @@ export function CalibEditor({
   initial,
   catalogStandards,
   isNew = false,
+  osTechnicians = [],
+  signatoryName = "",
 }: {
   initial: Record<string, unknown>;
   catalogStandards: CampoStandard[];
   isNew?: boolean;
+  /** Técnicos cadastrados na OS. O certificado assina um deles. */
+  osTechnicians?: string[];
+  /** Nome já resolvido para o signatário, quando a OS tem equipe. */
+  signatoryName?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -598,7 +604,9 @@ export function CalibEditor({
   const [model, setModel] = useState(text(initial.model));
   const [serialNumber, setSerialNumber] = useState(text(initial.serialNumber));
   const [technicianName, setTechnicianName] = useState(
-    text(initial.technicianName) || text(initial.fieldTechnicianName),
+    signatoryName ||
+      text(initial.technicianName) ||
+      text(initial.fieldTechnicianName),
   );
   const [calibrationDate, setCalibrationDate] = useState(
     text(initial.calibrationDate),
@@ -1088,13 +1096,31 @@ export function CalibEditor({
           </label>
           <label className="block text-sm">
             <span className="text-[11px] uppercase tracking-wide text-navy/45">
-              Técnico
+              Técnico responsável / signatário
             </span>
-            <input
-              value={technicianName}
-              onChange={(e) => setTechnicianName(e.target.value)}
-              className={inputClass}
-            />
+            {osTechnicians.length > 0 ? (
+              <select
+                value={
+                  osTechnicians.includes(technicianName)
+                    ? technicianName
+                    : signatoryName || osTechnicians[0]
+                }
+                onChange={(e) => setTechnicianName(e.target.value)}
+                className={inputClass}
+              >
+                {osTechnicians.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={technicianName}
+                onChange={(e) => setTechnicianName(e.target.value)}
+                className={inputClass}
+              />
+            )}
           </label>
           <label className="block text-sm">
             <span className="text-[11px] uppercase tracking-wide text-navy/45">

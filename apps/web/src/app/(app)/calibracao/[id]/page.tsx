@@ -7,8 +7,14 @@ import {
   buildCalibrationWorkbench,
   campoAppUrl,
   getCampoCalibration,
+  getCampoOrder,
   listCampoStandards,
 } from "@/lib/campo-data";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+  osTeamNames,
+} from "@/lib/certificado/signatory";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +46,20 @@ export default async function CalibracaoDetailPage({
   ]);
   if (!job) notFound();
 
-  const workbench = buildCalibrationWorkbench(job.raw);
+  const osId = String(job.raw.osId || "").trim();
+  const os = osId ? await getCampoOrder(osId) : null;
+  const osTechnicians = os ? osTeamNames(os.technicianName) : [];
+  const signatoryName = certificateSignatory({
+    stored: String(job.raw.technicianName || ""),
+    fieldTechnicianName: String(job.raw.fieldTechnicianName || ""),
+    osTechnicianName: os?.technicianName || "",
+    funcoes: os ? osFuncoesFromRaw(os.raw) : {},
+  });
+  const workbench = buildCalibrationWorkbench({
+    ...job.raw,
+    technicianName: signatoryName || job.raw.technicianName,
+    fieldTechnicianName: signatoryName || job.raw.fieldTechnicianName,
+  });
 
   return (
     <div className="space-y-6">
@@ -85,7 +104,12 @@ export default async function CalibracaoDetailPage({
         }
       />
 
-      <CalibEditor initial={job.raw} catalogStandards={standards} />
+      <CalibEditor
+        initial={job.raw}
+        catalogStandards={standards}
+        osTechnicians={osTechnicians}
+        signatoryName={signatoryName}
+      />
 
       {workbench.hasAny ? (
         <details className="rounded-3xl border border-navy/10 bg-white open:pb-2">

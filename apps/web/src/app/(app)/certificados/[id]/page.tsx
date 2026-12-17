@@ -5,10 +5,15 @@ import { PageHeader, StatusPill } from "@/components/ui";
 import {
   campoAppUrl,
   getCampoCalibration,
+  getCampoOrder,
   getCampoPublicCertificate,
   kindLabel,
   publicCertUrl,
 } from "@/lib/campo-data";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+} from "@/lib/certificado/signatory";
 
 export const dynamic = "force-dynamic";
 
@@ -38,13 +43,24 @@ export default async function CertificadoDetailPage({
   if (!job) notFound();
 
   const osId = String(job.raw.osId || "").trim();
-  const publicCert =
-    publicCertPrefetch ||
-    (await getCampoPublicCertificate({
-      number: job.number,
-      jobId: job.id,
-      osId: osId || undefined,
-    }));
+  const [publicCert, os] = await Promise.all([
+    publicCertPrefetch
+      ? Promise.resolve(publicCertPrefetch)
+      : getCampoPublicCertificate({
+          number: job.number,
+          jobId: job.id,
+          osId: osId || undefined,
+        }),
+    osId ? getCampoOrder(osId) : Promise.resolve(null),
+  ]);
+  const signatoryName = publicCert
+    ? certificateSignatory({
+        stored: publicCert.technicianName,
+        fieldTechnicianName: String(job.raw.fieldTechnicianName || ""),
+        osTechnicianName: os?.technicianName || "",
+        funcoes: os ? osFuncoesFromRaw(os.raw) : {},
+      }) || publicCert.technicianName
+    : "";
 
   const consultUrl = publicCertUrl({
     number: job.number,
@@ -146,7 +162,7 @@ export default async function CertificadoDetailPage({
               <Field label="Cliente" value={publicCert.clientName} />
               <Field label="Local" value={publicCert.site} />
               <Field label="OS" value={publicCert.osNumber} />
-              <Field label="Responsável" value={publicCert.technicianName} />
+              <Field label="Responsável" value={signatoryName} />
             </dl>
           </section>
 

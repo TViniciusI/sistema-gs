@@ -426,6 +426,7 @@ class _OsHubPageState extends State<OsHubPage> {
         osTechnicianName: os.technicianName,
         userName: user?.name ?? '',
         userIsDeveloper: user?.isDeveloper == true,
+        funcoes: os.rdo.technicianFuncoes,
       ),
     );
     job = resolveCalibrationJobInstrument(job, slot: slot);
