@@ -2,6 +2,10 @@
 
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { Button } from "@/components/ui";
+import {
+  SuggestInput,
+  uniqueSuggestions,
+} from "@/components/ui/suggest-input";
 import { createCampoOs, type CreateOsState } from "../actions";
 
 export type OsClientOption = {
@@ -78,6 +82,19 @@ export function OsCreateForm({
   const [site, setSite] = useState(initial.site);
   const [systemType, setSystemType] = useState(initial.systemType);
   const [serviceKind, setServiceKind] = useState("calibracao");
+
+  const clientNameOptions = useMemo(
+    () => uniqueSuggestions(clients.map((item) => item.name)),
+    [clients],
+  );
+  const baseNameOptions = useMemo(
+    () => uniqueSuggestions(clients.map((item) => item.baseName)),
+    [clients],
+  );
+  const baseCargoOptions = useMemo(
+    () => uniqueSuggestions(clients.map((item) => item.baseCargo)),
+    [clients],
+  );
   const [serviceOther, setServiceOther] = useState("");
   const [baseName, setBaseName] = useState(initial.baseName);
   const [baseCargo, setBaseCargo] = useState(initial.baseCargo);
@@ -217,11 +234,14 @@ export function OsCreateForm({
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
               Contratante
             </span>
-            <input
+            <SuggestInput
               name="client"
               required
               value={client}
               onChange={(e) => setClient(e.target.value)}
+              suggestions={clientNameOptions}
+              listId="os-create-client-names"
+              placeholder="Digite ou escolha um cliente já cadastrado"
               className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2.5 text-sm outline-none focus:border-brass"
             />
           </label>
@@ -319,10 +339,13 @@ export function OsCreateForm({
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
               Nome
             </span>
-            <input
+            <SuggestInput
               name="baseName"
               value={baseName}
               onChange={(e) => setBaseName(e.target.value)}
+              suggestions={baseNameOptions}
+              listId="os-create-basenames"
+              placeholder="Digite ou escolha um nome já usado"
               className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2.5 text-sm outline-none focus:border-brass"
             />
           </label>
@@ -330,10 +353,13 @@ export function OsCreateForm({
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
               Cargo
             </span>
-            <input
+            <SuggestInput
               name="baseCargo"
               value={baseCargo}
               onChange={(e) => setBaseCargo(e.target.value)}
+              suggestions={baseCargoOptions}
+              listId="os-create-basecargos"
+              placeholder="Digite ou escolha um cargo já usado"
               className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2.5 text-sm outline-none focus:border-brass"
             />
           </label>
