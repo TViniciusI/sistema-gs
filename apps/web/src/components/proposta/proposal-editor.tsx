@@ -10,7 +10,13 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from "react";
-import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
+import {
+  applyProposalCounts,
+  draftFromSeed,
+  newRowId,
+  reconcileSavedProposal,
+  systemsWithPreservedFlows,
+} from "@/lib/proposta/draft";
 import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
@@ -20,7 +26,6 @@ import {
   itemTotal,
   proposalSubtotal,
   proposalTotal,
-  serviceText,
   type ConnectionsMode,
   type ProposalCounts,
   type ProposalDraft,
@@ -33,6 +38,7 @@ import { ProposalDocument } from "./proposal-document";
 
 const STORAGE_PREFIX = "gs-proposta:v2:";
 const APPROVAL_PREFIX = "gs-proposta-aprovacao:v1:";
+const COUNTS_PREFIX = "gs-proposta-quant:v1:";
 
 export type ExistingOsLite = {
   id: string;
@@ -219,6 +225,22 @@ function loadAlreadyApproved(clientId: string): boolean {
   }
 }
 
+function countsAlreadyReconciled(clientId: string): boolean {
+  try {
+    return window.localStorage.getItem(COUNTS_PREFIX + clientId) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markCountsReconciled(clientId: string) {
+  try {
+    window.localStorage.setItem(COUNTS_PREFIX + clientId, "1");
+  } catch {
+    /* o rascunho continua na tela mesmo sem a marca */
+  }
+}
+
 /** O rascunho mora no navegador: só monta o editor depois da hidratação. */
 export function ProposalEditor({
   seed,
@@ -251,9 +273,11 @@ function ProposalEditorInner({
 }) {
   const router = useRouter();
   const [saved] = useState(() => loadSaved(seed.clientId));
-  const [draft, setDraft] = useState<ProposalDraft>(
-    () => saved ?? draftFromSeed(seed),
-  );
+  const [draft, setDraft] = useState<ProposalDraft>(() => {
+    if (!saved) return draftFromSeed(seed);
+    if (countsAlreadyReconciled(seed.clientId)) return saved;
+    return reconcileSavedProposal(saved, seed);
+  });
   const [restored, setRestored] = useState(saved !== null);
   const [tab, setTab] = useState<Tab>("dados");
   const [alreadyApproved, setAlreadyApproved] = useState(() =>
@@ -266,6 +290,7 @@ function ProposalEditorInner({
         STORAGE_PREFIX + seed.clientId,
         JSON.stringify(draft),
       );
+      markCountsReconciled(seed.clientId);
     } catch {
       /* armazenamento cheio ou bloqueado: a proposta continua na tela */
     }
@@ -276,16 +301,18 @@ function ProposalEditorInner({
 
   const setCounts = (key: keyof ProposalCounts, raw: string) => {
     const value = Math.max(0, Math.floor(Number(raw) || 0));
+    setDraft((current) =>
+      applyProposalCounts(seed, current, { ...current.counts, [key]: value }),
+    );
+  };
+
+  const pullCountsFromCatalog = () => {
+    const fresh = draftFromSeed(seed);
     setDraft((current) => {
-      const counts = { ...current.counts, [key]: value };
+      const next = applyProposalCounts(seed, current, fresh.counts);
       return {
-        ...current,
-        counts,
-        services: current.services.map((service) =>
-          service.text === serviceText(service.id, current.counts)
-            ? { ...service, text: serviceText(service.id, counts) }
-            : service,
-        ),
+        ...next,
+        systems: systemsWithPreservedFlows(current.systems, fresh.systems),
       };
     });
   };
@@ -577,14 +604,15 @@ function ProposalEditorInner({
             </Field>
           </Card>
 
-          <Card title="Objeto e escopo">
-            <Field label="Objeto e escopo">
-              <TextArea
-                rows={3}
-                value={draft.scope}
-                onChange={(scope) => patch({ scope })}
-              />
-            </Field>
+          <Card
+            title="Resumo do escopo"
+            hint="Quantidades puxadas do cadastro, com cada medidor, PT100 e densímetro contado uma vez. Edite ou zere o que não entra nesta proposta — o PDF usa estes números."
+          >
+            <div className="mb-3 flex flex-wrap gap-2">
+              <SmallButton onClick={pullCountsFromCatalog}>
+                Puxar quantidades do cadastro
+              </SmallButton>
+            </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(
                 [
@@ -605,6 +633,16 @@ function ProposalEditorInner({
                 </Field>
               ))}
             </div>
+          </Card>
+
+          <Card title="Objeto e escopo">
+            <Field label="Objeto e escopo">
+              <TextArea
+                rows={3}
+                value={draft.scope}
+                onChange={(scope) => patch({ scope })}
+              />
+            </Field>
           </Card>
 
           <Card
@@ -652,7 +690,7 @@ function ProposalEditorInner({
         <div className="space-y-4">
           <Card
             title="Sistemas e produtos"
-            hint="Vêm dos medidores do cadastro do cliente. Preencha a vazão (L/min) de cada sistema."
+            hint="Linhas do cadastro (sistema + produto). Remova o que não entra nesta proposta e preencha a vazão (L/min)."
           >
             {draft.systems.length === 0 ? (
               <p className="text-sm text-navy/50">
