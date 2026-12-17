@@ -26,7 +26,9 @@ import {
   itemTotal,
   proposalSubtotal,
   proposalTotal,
+  normalizeProposalDraft,
   type ConnectionsMode,
+  type ProposalAcceptanceCriteria,
   type ProposalCounts,
   type ProposalDraft,
   type ProposalItem,
@@ -196,7 +198,7 @@ function loadSaved(clientId: string): ProposalDraft | null {
       return null;
     }
     const draft = parsed as ProposalDraft;
-    return {
+    return normalizeProposalDraft({
       ...draft,
       items: (draft.items || []).map((item) => ({
         ...item,
@@ -207,7 +209,7 @@ function loadSaved(clientId: string): ProposalDraft | null {
       discount: draft.discount?.trim()
         ? formatBrlInput(draft.discount, true)
         : draft.discount || "",
-    };
+    });
   } catch {
     return null;
   }
@@ -275,8 +277,9 @@ function ProposalEditorInner({
   const [saved] = useState(() => loadSaved(seed.clientId));
   const [draft, setDraft] = useState<ProposalDraft>(() => {
     if (!saved) return draftFromSeed(seed);
-    if (countsAlreadyReconciled(seed.clientId)) return saved;
-    return reconcileSavedProposal(saved, seed);
+    const current = normalizeProposalDraft(saved);
+    if (countsAlreadyReconciled(seed.clientId)) return current;
+    return normalizeProposalDraft(reconcileSavedProposal(current, seed));
   });
   const [restored, setRestored] = useState(saved !== null);
   const [tab, setTab] = useState<Tab>("dados");
@@ -655,9 +658,21 @@ function ProposalEditorInner({
                 className="rounded-2xl border border-navy/10 bg-paper/60 p-3"
               >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-navy">
-                    {service.title}
-                  </p>
+                  <input
+                    className="min-w-[12rem] flex-1 rounded-lg border border-navy/10 bg-white px-2 py-1.5 text-sm font-semibold text-navy outline-none focus:border-brass"
+                    value={service.title}
+                    aria-label={`Título de ${service.title}`}
+                    onChange={(e) =>
+                      setDraft((current) => ({
+                        ...current,
+                        services: current.services.map((item) =>
+                          item.id === service.id
+                            ? { ...item, title: e.target.value }
+                            : item,
+                        ),
+                      }))
+                    }
+                  />
                   <select
                     className="rounded-lg border border-navy/10 bg-white px-2 py-1.5 text-sm"
                     value={service.mode}
@@ -682,6 +697,56 @@ function ProposalEditorInner({
                     onChange={(text) => setServiceText(service.id, text)}
                   />
                 ) : null}
+              </div>
+            ))}
+          </Card>
+
+          <Card
+            title="Critérios de aceitação"
+            hint="Alguns clientes mudam estes critérios. Edite o título e o texto — o PDF usa o que estiver aqui."
+          >
+            {(
+              [
+                ["volumetricTitle", "volumetric", "Calibração volumétrica"],
+                ["densityTitle", "density", "Calibração de densidade"],
+                [
+                  "temperatureTitle",
+                  "temperature",
+                  "Calibração de temperatura / malha",
+                ],
+              ] as const
+            ).map(([titleKey, textKey, label]) => (
+              <div
+                key={textKey}
+                className="rounded-2xl border border-navy/10 bg-paper/60 p-3"
+              >
+                <Field label={`${label} — título`}>
+                  <TextInput
+                    value={draft.acceptanceCriteria[titleKey]}
+                    onChange={(title) =>
+                      patch({
+                        acceptanceCriteria: {
+                          ...draft.acceptanceCriteria,
+                          [titleKey]: title,
+                        } satisfies ProposalAcceptanceCriteria,
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Texto">
+                  <TextArea
+                    rows={3}
+                    value={draft.acceptanceCriteria[textKey]}
+                    onChange={(text) =>
+                      patch({
+                        acceptanceCriteria: {
+                          ...draft.acceptanceCriteria,
+                          [textKey]: text,
+                        } satisfies ProposalAcceptanceCriteria,
+                      })
+                    }
+                  />
+                </Field>
               </div>
             ))}
           </Card>
@@ -810,6 +875,135 @@ function ProposalEditorInner({
                 value={draft.truckResponsibility}
                 onChange={(truckResponsibility) =>
                   patch({ truckResponsibility })
+                }
+              />
+            </Field>
+            {draft.connections !== "withTechnician" ? (
+              <Field label="Texto — conexões sem assistente">
+                <TextArea
+                  rows={2}
+                  value={draft.connectionsWithoutText}
+                  onChange={(connectionsWithoutText) =>
+                    patch({ connectionsWithoutText })
+                  }
+                />
+              </Field>
+            ) : null}
+            {draft.connections !== "withoutTechnician" ? (
+              <Field label="Texto — conexões com assistente">
+                <TextArea
+                  rows={2}
+                  value={draft.connectionsWithText}
+                  onChange={(connectionsWithText) =>
+                    patch({ connectionsWithText })
+                  }
+                />
+              </Field>
+            ) : null}
+          </Card>
+
+          <Card
+            title="Textos da empresa"
+            hint="Capa, apresentação, objetivos, missão, visão e política de qualidade."
+          >
+            <Field label="Subtítulo da capa">
+              <TextInput
+                value={draft.coverSubtitle}
+                onChange={(coverSubtitle) => patch({ coverSubtitle })}
+              />
+            </Field>
+            <Field label="Sobre a empresa">
+              <TextArea
+                rows={4}
+                value={draft.aboutCompany}
+                onChange={(aboutCompany) => patch({ aboutCompany })}
+              />
+            </Field>
+            <Field label="Objetivos (uma linha cada)">
+              <TextArea
+                rows={5}
+                value={draft.objectives}
+                onChange={(objectives) => patch({ objectives })}
+              />
+            </Field>
+            <Field label="Missão">
+              <TextArea
+                rows={3}
+                value={draft.mission}
+                onChange={(mission) => patch({ mission })}
+              />
+            </Field>
+            <Field label="Visão">
+              <TextArea
+                rows={2}
+                value={draft.vision}
+                onChange={(vision) => patch({ vision })}
+              />
+            </Field>
+            <Field label="Política de qualidade">
+              <TextArea
+                rows={4}
+                value={draft.qualityPolicy}
+                onChange={(qualityPolicy) => patch({ qualityPolicy })}
+              />
+            </Field>
+          </Card>
+
+          <Card
+            title="Documentos e normas"
+            hint="Uma linha por item. O PDF imprime estas listas."
+          >
+            <Field label="Dos padrões">
+              <TextArea
+                rows={3}
+                value={draft.documentsStandards}
+                onChange={(documentsStandards) =>
+                  patch({ documentsStandards })
+                }
+              />
+            </Field>
+            <Field label="Dos instrumentos">
+              <TextArea
+                rows={3}
+                value={draft.documentsInstruments}
+                onChange={(documentsInstruments) =>
+                  patch({ documentsInstruments })
+                }
+              />
+            </Field>
+            <Field label="Normas">
+              <TextArea
+                rows={3}
+                value={draft.documentsNorms}
+                onChange={(documentsNorms) => patch({ documentsNorms })}
+              />
+            </Field>
+          </Card>
+
+          <Card
+            title="Conclusão"
+            hint="Use {cliente} para inserir o nome do cliente."
+          >
+            <Field label="Parágrafo 1">
+              <TextArea
+                rows={3}
+                value={draft.conclusionP1}
+                onChange={(conclusionP1) => patch({ conclusionP1 })}
+              />
+            </Field>
+            <Field label="Parágrafo 2">
+              <TextArea
+                rows={3}
+                value={draft.conclusionP2}
+                onChange={(conclusionP2) => patch({ conclusionP2 })}
+              />
+            </Field>
+            <Field label="Fechamento">
+              <TextArea
+                rows={2}
+                value={draft.conclusionThanks}
+                onChange={(conclusionThanks) =>
+                  patch({ conclusionThanks })
                 }
               />
             </Field>
