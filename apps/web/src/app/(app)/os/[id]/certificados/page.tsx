@@ -201,7 +201,7 @@ export default async function OsCertificadosPage({
                   text(raw.fieldTechnicianName),
               ),
               jobId: job?.id || slot.jobId || text(slotRaw.jobId) || "",
-              product: text(slotRaw.product) || text(raw.fluid),
+              product: text(raw.fluid) || text(slotRaw.product),
               systemTag: text(slotRaw.systemTag) || text(raw.systemTag),
               presetTag: text(slotRaw.presetTag) || text(raw.presetTag),
               staleCatalog: stale ? stale.summary : "",
