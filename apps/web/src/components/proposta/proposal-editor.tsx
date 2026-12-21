@@ -260,11 +260,13 @@ export function ProposalEditor({
   existingOrders = [],
   initialDraft = null,
   askRevision = false,
+  fresh = false,
 }: {
   seed: ProposalSeed;
   existingOrders?: ExistingOsLite[];
   initialDraft?: ProposalDraft | null;
   askRevision?: boolean;
+  fresh?: boolean;
 }) {
   const mounted = useSyncExternalStore(
     subscribeNothing,
@@ -284,6 +286,7 @@ export function ProposalEditor({
       existingOrders={existingOrders}
       initialDraft={initialDraft}
       askRevision={askRevision}
+      fresh={fresh}
     />
   );
 }
@@ -293,16 +296,28 @@ function ProposalEditorInner({
   existingOrders,
   initialDraft,
   askRevision,
+  fresh,
 }: {
   seed: ProposalSeed;
   existingOrders: ExistingOsLite[];
   initialDraft: ProposalDraft | null;
   askRevision: boolean;
+  fresh: boolean;
 }) {
   const router = useRouter();
-  const [saved] = useState(() =>
-    initialDraft ? normalizeProposalDraft(initialDraft, seed) : loadSaved(seed),
-  );
+  const [saved] = useState(() => {
+    if (fresh) {
+      try {
+        window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
+      } catch {
+        /* sem rascunho local: a proposta nova começa do cadastro */
+      }
+      return null;
+    }
+    return initialDraft
+      ? normalizeProposalDraft(initialDraft, seed)
+      : loadSaved(seed);
+  });
   const [draft, setDraft] = useState<ProposalDraft>(
     () => saved ?? draftFromSeed(seed),
   );
