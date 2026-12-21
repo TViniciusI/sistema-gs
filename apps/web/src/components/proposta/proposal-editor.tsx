@@ -246,6 +246,20 @@ type Tab = "dados" | "previa";
 
 const subscribeNothing = () => () => {};
 
+function textEditValue(
+  draft: ProposalDraft,
+  target:
+    | { type: "scope" }
+    | { type: "notes" }
+    | { type: "truck" }
+    | { type: "service"; id: string },
+): string {
+  if (target.type === "scope") return draft.scope;
+  if (target.type === "notes") return draft.notes;
+  if (target.type === "truck") return draft.truckResponsibility;
+  return draft.services.find((service) => service.id === target.id)?.text || "";
+}
+
 function loadAlreadyApproved(clientId: string): boolean {
   try {
     return window.localStorage.getItem(APPROVAL_PREFIX + clientId) === "1";
@@ -328,6 +342,14 @@ function ProposalEditorInner({
   const [editBlock, setEditBlock] = useState<null | {
     title: string;
     fields: Array<{ key: keyof ProposalDraft; label: string; rows?: number }>;
+  }>(null);
+  const [textEdit, setTextEdit] = useState<null | {
+    title: string;
+    target:
+      | { type: "scope" }
+      | { type: "notes" }
+      | { type: "truck" }
+      | { type: "service"; id: string };
   }>(null);
   const [tab, setTab] = useState<Tab>("dados");
   const [alreadyApproved, setAlreadyApproved] = useState(() =>
@@ -585,6 +607,35 @@ function ProposalEditorInner({
           </div>
         </div>
       ) : null}
+      {textEdit ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="font-serif text-xl text-navy">{textEdit.title}</p>
+              <button
+                type="button"
+                className="rounded-xl bg-navy px-3 py-2 text-sm font-semibold text-brass"
+                onClick={() => setTextEdit(null)}
+              >
+                Fechar
+              </button>
+            </div>
+            <TextArea
+              rows={10}
+              value={textEditValue(draft, textEdit.target)}
+              onChange={(value) => {
+                if (textEdit.target.type === "scope") patch({ scope: value });
+                else if (textEdit.target.type === "notes") patch({ notes: value });
+                else if (textEdit.target.type === "truck") {
+                  patch({ truckResponsibility: value });
+                } else {
+                  setServiceText(textEdit.target.id, value);
+                }
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
       {driveError ? (
         <p className="no-print mb-3 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
           {driveError}
@@ -784,13 +835,13 @@ function ProposalEditorInner({
           </Card>
 
           <Card title="Objeto e escopo">
-            <Field label="Objeto e escopo">
-              <TextArea
-                rows={3}
-                value={draft.scope}
-                onChange={(scope) => patch({ scope })}
-              />
-            </Field>
+            <CompactEdit
+              title="Objeto e escopo"
+              preview={draft.scope}
+              onEdit={() =>
+                setTextEdit({ title: "Objeto e escopo", target: { type: "scope" } })
+              }
+            />
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(
                 [
@@ -844,10 +895,15 @@ function ProposalEditorInner({
                   </select>
                 </div>
                 {service.mode !== "off" ? (
-                  <TextArea
-                    rows={2}
-                    value={service.text}
-                    onChange={(text) => setServiceText(service.id, text)}
+                  <CompactEdit
+                    title="Descrição"
+                    preview={service.text}
+                    onEdit={() =>
+                      setTextEdit({
+                        title: service.title,
+                        target: { type: "service", id: service.id },
+                      })
+                    }
                   />
                 ) : null}
               </div>
@@ -950,13 +1006,16 @@ function ProposalEditorInner({
           </Card>
 
           <Card title="Informações adicionais">
-            <Field label="Observação extra (opcional)">
-              <TextArea
-                rows={2}
-                value={draft.notes}
-                onChange={(notes) => patch({ notes })}
-              />
-            </Field>
+            <CompactEdit
+              title="Observação extra (opcional)"
+              preview={draft.notes}
+              onEdit={() =>
+                setTextEdit({
+                  title: "Observação extra",
+                  target: { type: "notes" },
+                })
+              }
+            />
             <Grid>
               <Field label="Entrega do certificado (dias úteis)">
                 <TextInput
@@ -983,15 +1042,16 @@ function ProposalEditorInner({
                 </select>
               </Field>
             </Grid>
-            <Field label="Caminhões tanque (responsabilidade)">
-              <TextArea
-                rows={2}
-                value={draft.truckResponsibility}
-                onChange={(truckResponsibility) =>
-                  patch({ truckResponsibility })
-                }
-              />
-            </Field>
+            <CompactEdit
+              title="Caminhões tanque (responsabilidade)"
+              preview={draft.truckResponsibility}
+              onEdit={() =>
+                setTextEdit({
+                  title: "Caminhões tanque",
+                  target: { type: "truck" },
+                })
+              }
+            />
           </Card>
 
           <Card
