@@ -478,7 +478,9 @@ function Investment({ draft }: { draft: ProposalDraft }) {
           rows={[
             ["Impostos", draft.taxes.trim() || "—"],
             ["Valor do Serviço", money(subtotal)],
-            ["Desconto", discount > 0 ? `- ${formatBrl(discount)}` : "—"],
+            ...(discount > 0
+              ? [["Desconto", `- ${formatBrl(discount)}`] as [string, string]]
+              : []),
             ["Valor total da Proposta", money(proposalTotal(draft))],
             ...payments.map((payment, index) => [
               `Condição de Pagamento – Opção ${index + 1}`,
