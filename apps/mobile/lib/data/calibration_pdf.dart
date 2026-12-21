@@ -885,6 +885,24 @@ OsCalibrationSlot? slotLinkedToCalibrationJob(CalibrationJob job) {
 CalibrationJob prepareCertificateJob(CalibrationJob job) {
   final slot = slotLinkedToCalibrationJob(job);
   var next = calibrationJobForCertificatePrint(job, slot: slot);
+  final osId = next.osId.trim();
+  if (osId.isNotEmpty) {
+    final os = FieldStore.instance.byId(osId);
+    if (os != null) {
+      final signatory = certificateSignatory(
+        stored: next.technicianName,
+        fieldTechnicianName: next.fieldTechnicianName,
+        osTechnicianName: os.technicianName,
+        funcoes: os.rdo.technicianFuncoes,
+      );
+      if (signatory.isNotEmpty) {
+        next = next.copyWith(
+          technicianName: signatory,
+          fieldTechnicianName: signatory,
+        );
+      }
+    }
+  }
   // Data do adesivo (labelDate) vence a data do job no PDF do certificado.
   final labelDate = slot?.labelDate.trim() ?? '';
   if (labelDate.isNotEmpty) {

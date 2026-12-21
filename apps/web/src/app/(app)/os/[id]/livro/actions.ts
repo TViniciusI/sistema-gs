@@ -20,6 +20,10 @@ import {
   type CertFluid,
 } from "@/lib/certificado/context";
 import { DEFAULT_TECHNICIAN_CARGO } from "@/lib/certificado/format";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+} from "@/lib/certificado/signatory";
 import { type CalibrationJob } from "@/lib/certificado/job";
 import type { CertificateMeta } from "@/components/certificados/cert-types";
 
@@ -163,10 +167,23 @@ export async function loadLivroBookCertsAction(osId: string): Promise<{
       slotMap.labelDate = slot.labelDate.trim();
     }
 
-    const job: CalibrationJob = enrichFluidFromCatalog(
+    const prepared = enrichFluidFromCatalog(
       prepareCertificateJob(rawJob, slotMap, client),
       fluidCatalog,
     );
+    const signatory = certificateSignatory({
+      stored: prepared.technicianName,
+      fieldTechnicianName: prepared.fieldTechnicianName,
+      osTechnicianName: os.technicianName,
+      funcoes: osFuncoesFromRaw(os.raw),
+    });
+    const job: CalibrationJob = signatory
+      ? {
+          ...prepared,
+          technicianName: signatory,
+          fieldTechnicianName: signatory,
+        }
+      : prepared;
 
     return {
       job,

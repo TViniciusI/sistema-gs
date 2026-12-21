@@ -2116,15 +2116,81 @@ CalibrationJob newCalibrationJob({
   );
 }
 
-/// Técnico do certificado: prioriza a equipe da OS.
+List<String> osTeamNames(String osTechnicianName) {
+  final seen = <String>{};
+  final out = <String>[];
+  for (final part in osTechnicianName.split(',')) {
+    final name = part.trim();
+    final key = personFirstKey(name);
+    if (name.isEmpty || key.isEmpty || seen.contains(key)) continue;
+    seen.add(key);
+    out.add(name);
+  }
+  return out;
+}
+
+String? _teamMember(List<String> team, String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty || trimmed.contains(',')) return null;
+  final key = personFirstKey(trimmed);
+  if (key.isEmpty) return null;
+  for (final member in team) {
+    if (personFirstKey(member) == key) return member;
+  }
+  return null;
+}
+
+String responsibleOsTechnician(
+  List<String> team,
+  Map<String, String> funcoes,
+) {
+  for (final member in team) {
+    final role = (funcoes[personFirstKey(member)] ?? '').trim().toLowerCase();
+    if (role.contains('respons')) return member;
+  }
+  return '';
+}
+
+/// Signatário do certificado: um técnico da OS, não a equipe junta
+/// e não quem só está emitindo no escritório.
+String certificateSignatory({
+  String stored = '',
+  String fieldTechnicianName = '',
+  String osTechnicianName = '',
+  Map<String, String> funcoes = const {},
+}) {
+  final team = osTeamNames(osTechnicianName);
+  if (team.isEmpty) {
+    final saved = stored.trim();
+    if (saved.isNotEmpty) return saved;
+    return fieldTechnicianName.trim();
+  }
+  final selected =
+      _teamMember(team, stored) ?? _teamMember(team, fieldTechnicianName);
+  if (selected != null) return selected;
+  final responsible = responsibleOsTechnician(team, funcoes);
+  if (responsible.isNotEmpty) return responsible;
+  return team.first;
+}
+
+/// Técnico do certificado: um nome da OS.
 /// Conta de desenvolvedor (ex.: Vinicius em testes) não entra como responsável.
 String preferredCalibrationTechnician({
   required String osTechnicianName,
   required String userName,
   bool userIsDeveloper = false,
+  Map<String, String> funcoes = const {},
 }) {
-  final fromOs = osTechnicianName.trim();
-  if (fromOs.isNotEmpty) return fromOs;
+  final team = osTeamNames(osTechnicianName);
+  if (team.isNotEmpty) {
+    final responsible = responsibleOsTechnician(team, funcoes);
+    if (responsible.isNotEmpty) return responsible;
+    if (!userIsDeveloper) {
+      final self = _teamMember(team, userName);
+      if (self != null) return self;
+    }
+    return team.first;
+  }
   if (userIsDeveloper) return '';
   final fromUser = userName.trim();
   final lower = fromUser.toLowerCase();
@@ -2142,6 +2208,7 @@ CalibrationJob jobFromOsCalibrationSlot({
   final resolvedTech = preferredCalibrationTechnician(
     osTechnicianName: os.technicianName,
     userName: technicianName,
+    funcoes: os.rdo.technicianFuncoes,
   );
   final base = newCalibrationJob(kind: kind, technicianName: resolvedTech);
   final site = os.rdo.site.trim().isNotEmpty
