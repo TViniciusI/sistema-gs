@@ -3,11 +3,19 @@
 import { redirect } from "next/navigation";
 import { getProfile } from "@/lib/auth";
 import {
+  getCampoClient,
   getCampoOrder,
   parseOsRdos,
   saveCampoOrder,
   sendCampoOsMail,
 } from "@/lib/campo-data";
+import { moveProposalToOsFolder } from "@/lib/proposta/drive-store";
+import {
+  blankSlot,
+  instrumentsFromClient,
+  nextCertificateNumbers,
+  slotFromInstrument,
+} from "@/lib/proposta/os-slots";
 
 const SERVICE_PRESETS: Record<string, string> = {
   manutencao: "Manutenção",
@@ -103,6 +111,38 @@ export async function updateCampoOsStatus(input: {
   return { ok: true, status: nextStatus };
 }
 
+async function slotsForApprovedProposal(
+  formData: FormData,
+  source: string,
+) {
+  if (source === "cadastrados") {
+    const clientId = String(formData.get("clientId") || "").trim();
+    const client = clientId ? await getCampoClient(clientId) : null;
+    if (!client) return [];
+    const wanted = new Set(
+      String(formData.get("pickedInstrumentIds") || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    );
+    const chosen = instrumentsFromClient(client).filter((item) => wanted.has(item.id));
+    const numbers = await nextCertificateNumbers(chosen.map((item) => item.kind));
+    return chosen.map((item, index) =>
+      slotFromInstrument(item, numbers[index] || "", index),
+    );
+  }
+  if (source === "novos") {
+    const kinds = [
+      ...Array(Math.max(0, Number(formData.get("newVolumetric") || 0))).fill("volumetric"),
+      ...Array(Math.max(0, Number(formData.get("newTemperature") || 0))).fill("temperature"),
+      ...Array(Math.max(0, Number(formData.get("newDensity") || 0))).fill("density"),
+    ];
+    const numbers = await nextCertificateNumbers(kinds);
+    return kinds.map((kind, index) => blankSlot(kind, numbers[index] || "", index));
+  }
+  return [];
+}
+
 export async function createCampoOs(
   _prev: CreateOsState,
   formData: FormData,
@@ -173,6 +213,18 @@ export async function createCampoOs(
     if (cargo) cargos[email] = cargo;
   }
 
+  const proposalId = String(formData.get("proposalId") || "").trim();
+  const calibrationSource = String(formData.get("calibrationSource") || "").trim();
+  const slots = proposalId
+    ? await slotsForApprovedProposal(formData, calibrationSource)
+    : [];
+  if (proposalId && calibrationSource !== "cadastrados" && calibrationSource !== "novos") {
+    return { error: "Escolha se a calibração é de instrumentos cadastrados ou novos." };
+  }
+  if (proposalId && calibrationSource === "cadastrados" && slots.length === 0) {
+    return { error: "Selecione quais instrumentos cadastrados entram nesta OS." };
+  }
+
   const result = await saveCampoOrder({
     id,
     number,
@@ -198,7 +250,12 @@ export async function createCampoOs(
     technicianFuncoes: JSON.stringify(funcoes),
     technicianCargos: JSON.stringify(cargos),
     filesJson: "[]",
+    ...(slots.length > 0 ? { calibrationSlotsJson: JSON.stringify(slots) } : {}),
   });
+
+  if (result.ok && proposalId) {
+    await moveProposalToOsFolder(proposalId, number);
+  }
 
   if (!result.ok) {
     return { error: result.error || "Não foi possível salvar a OS." };

@@ -3,6 +3,7 @@
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import { createCampoOs, type CreateOsState } from "../actions";
+import type { OsInstrumentChoice } from "@/lib/proposta/os-slots";
 
 export type OsClientOption = {
   id: string;
@@ -55,15 +56,21 @@ export function OsCreateForm({
   technicians,
   initialClientId = "",
   proposalNumber = "",
+  proposalId = "",
   initialName = "",
   initialCnpj = "",
+  proposalSystems = [],
+  instruments = [],
 }: {
   clients: OsClientOption[];
   technicians: OsTechOption[];
   initialClientId?: string;
   proposalNumber?: string;
+  proposalId?: string;
   initialName?: string;
   initialCnpj?: string;
+  proposalSystems?: string[];
+  instruments?: OsInstrumentChoice[];
 }) {
   const initial = fieldsFromClient(clients.find((c) => c.id === initialClientId));
   const [state, formAction] = useActionState(createCampoOs, initialState);
@@ -76,7 +83,25 @@ export function OsCreateForm({
   const [cnpj, setCnpj] = useState(initial.cnpj || initialCnpj);
   const [client, setClient] = useState(initial.client || initialName);
   const [site, setSite] = useState(initial.site);
-  const [systemType, setSystemType] = useState(initial.systemType);
+  const [systemType, setSystemType] = useState(
+    proposalSystems.join(" · ") || initial.systemType,
+  );
+  const [systemLines, setSystemLines] = useState(
+    proposalNumber
+      ? proposalSystems.length > 0
+        ? proposalSystems
+        : [""]
+      : [initial.systemType || ""],
+  );
+  const [calibrationSource, setCalibrationSource] = useState<
+    "cadastrados" | "novos" | ""
+  >(proposalNumber ? "" : "novos");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [newCounts, setNewCounts] = useState({
+    volumetric: "0",
+    temperature: "0",
+    density: "0",
+  });
   const [serviceKind, setServiceKind] = useState("calibracao");
   const [serviceOther, setServiceOther] = useState("");
   const [baseName, setBaseName] = useState(initial.baseName);
@@ -138,9 +163,16 @@ export function OsCreateForm({
       {proposalNumber ? (
         <div className="rounded-2xl border border-brass/30 bg-brass/10 px-4 py-3 text-sm text-navy">
           Proposta <strong>{proposalNumber}</strong> aprovada pelo cliente.
-          Dados do cliente já preenchidos.
+          Confira os sistemas e diga se a calibração é dos instrumentos já
+          cadastrados ou de equipamentos novos.
         </div>
       ) : null}
+      <input type="hidden" name="proposalId" value={proposalId} />
+      <input type="hidden" name="calibrationSource" value={calibrationSource} />
+      <input type="hidden" name="pickedInstrumentIds" value={picked.join(",")} />
+      <input type="hidden" name="newVolumetric" value={newCounts.volumetric} />
+      <input type="hidden" name="newTemperature" value={newCounts.temperature} />
+      <input type="hidden" name="newDensity" value={newCounts.density} />
 
       <section className="rounded-3xl border border-navy/10 bg-white p-5 md:p-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">
@@ -187,6 +219,7 @@ export function OsCreateForm({
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
               Cliente cadastrado
             </span>
+            <input type="hidden" name="clientId" value={clientId} />
             <select
               value={clientId}
               onChange={(e) => applyClient(e.target.value)}
@@ -246,13 +279,30 @@ export function OsCreateForm({
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
               Tipo de sistema
             </span>
-            <input
-              name="systemType"
-              value={systemType}
-              onChange={(e) => setSystemType(e.target.value)}
-              list="os-systems"
-              className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2.5 text-sm outline-none focus:border-brass"
-            />
+            <input type="hidden" name="systemType" value={systemLines.filter(Boolean).join(" · ") || systemType} />
+            <div className="space-y-2">
+              {systemLines.map((line, index) => (
+                <input
+                  key={index}
+                  value={line}
+                  onChange={(e) =>
+                    setSystemLines((current) =>
+                      current.map((item, i) => (i === index ? e.target.value : item)),
+                    )
+                  }
+                  list="os-systems"
+                  placeholder="Nome do sistema"
+                  className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2.5 text-sm outline-none focus:border-brass"
+                />
+              ))}
+              <button
+                type="button"
+                onClick={() => setSystemLines((current) => [...current, ""])}
+                className="text-sm font-semibold text-navy"
+              >
+                + Sistema
+              </button>
+            </div>
             <datalist id="os-systems">
               {(selectedClient?.systems ?? []).map((item) => (
                 <option
@@ -308,6 +358,110 @@ export function OsCreateForm({
           <input type="hidden" name="serviceOther" value="" />
         )}
       </section>
+
+      {proposalNumber ? (
+        <section className="rounded-3xl border border-navy/10 bg-white p-5 md:p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">
+            Calibração
+          </p>
+          <h2 className="mt-1 font-serif text-xl text-navy">
+            Instrumentos desta OS
+          </h2>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setCalibrationSource("cadastrados")}
+              className={[
+                "rounded-full border px-3.5 py-2 text-sm font-medium",
+                calibrationSource === "cadastrados"
+                  ? "border-brass bg-navy text-brass"
+                  : "border-navy/15 bg-white text-navy",
+              ].join(" ")}
+            >
+              Instrumentos já cadastrados
+            </button>
+            <button
+              type="button"
+              onClick={() => setCalibrationSource("novos")}
+              className={[
+                "rounded-full border px-3.5 py-2 text-sm font-medium",
+                calibrationSource === "novos"
+                  ? "border-brass bg-navy text-brass"
+                  : "border-navy/15 bg-white text-navy",
+              ].join(" ")}
+            >
+              Novos equipamentos
+            </button>
+          </div>
+          {calibrationSource === "cadastrados" ? (
+            <div className="mt-4 space-y-2">
+              {instruments.length === 0 ? (
+                <p className="text-sm text-navy/55">
+                  Este cliente não tem instrumento identificado no cadastro.
+                </p>
+              ) : (
+                instruments.map((item) => {
+                  const checked = picked.includes(item.id);
+                  return (
+                    <label
+                      key={item.id}
+                      className="flex cursor-pointer items-start gap-3 rounded-2xl border border-navy/10 px-3 py-2"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setPicked((current) =>
+                            current.includes(item.id)
+                              ? current.filter((id) => id !== item.id)
+                              : [...current, item.id],
+                          )
+                        }
+                        className="mt-1"
+                      />
+                      <span className="text-sm text-navy">
+                        {item.systemName}
+                        {item.tag ? ` · ${item.tag}` : ""}
+                        {item.serialNumber ? ` · N/S ${item.serialNumber}` : ""}
+                        {item.product ? ` · ${item.product}` : ""}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
+          {calibrationSource === "novos" ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {(
+                [
+                  ["volumetric", "Medidores"],
+                  ["temperature", "Temperatura"],
+                  ["density", "Densidade"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="block">
+                  <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
+                    {label}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newCounts[key]}
+                    onChange={(e) =>
+                      setNewCounts((current) => ({
+                        ...current,
+                        [key]: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2.5 text-sm outline-none focus:border-brass"
+                  />
+                </label>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="rounded-3xl border border-navy/10 bg-white p-5 md:p-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">

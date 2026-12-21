@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatCnpj } from "@gs/shared";
+import type { SavedProposalSummary } from "@/lib/proposta/drive-store";
+import { listLocalSavedProposals } from "@/lib/proposta/local-saved";
 
 export type PropostaBoardItem = {
   id: string;
@@ -11,8 +13,45 @@ export type PropostaBoardItem = {
   place: string;
 };
 
-export function PropostaBoard({ clients }: { clients: PropostaBoardItem[] }) {
+export function PropostaBoard({
+  clients,
+  saved,
+  savedError,
+  driveFolderUrl,
+}: {
+  clients: PropostaBoardItem[];
+  saved: SavedProposalSummary[];
+  savedError: string;
+  driveFolderUrl: string;
+}) {
   const [query, setQuery] = useState("");
+  const [localSaved, setLocalSaved] = useState<SavedProposalSummary[]>([]);
+
+  useEffect(() => {
+    setLocalSaved(
+      listLocalSavedProposals().map((draft) => ({
+        id: draft.id,
+        number: draft.number,
+        revision: draft.revision,
+        clientId: draft.clientId,
+        clientName: draft.clientName,
+        status: draft.status,
+        osNumber: draft.osNumber,
+        savedAt: draft.savedAt,
+        folder: "",
+        jsonName: "",
+        pdfName: "",
+      })),
+    );
+  }, [saved]);
+
+  const visibleSaved = useMemo(() => {
+    const byId = new Map<string, SavedProposalSummary>();
+    for (const item of [...saved, ...localSaved]) {
+      if (!byId.has(item.id)) byId.set(item.id, item);
+    }
+    return [...byId.values()].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  }, [saved, localSaved]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -42,6 +81,61 @@ export function PropostaBoard({ clients }: { clients: PropostaBoardItem[] }) {
           </li>
         ))}
       </ol>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brass">
+              Propostas salvas
+            </p>
+            <h2 className="font-serif text-xl text-navy">
+              Aguardando aprovação ou já com OS
+            </h2>
+          </div>
+          {driveFolderUrl ? (
+            <a
+              href={driveFolderUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm font-medium text-navy underline"
+            >
+              Abrir pasta Propostas
+            </a>
+          ) : null}
+        </div>
+        {savedError ? (
+          <p className="rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+            {savedError}
+          </p>
+        ) : null}
+        {visibleSaved.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-navy/15 bg-white px-4 py-6 text-sm text-muted">
+            Nenhuma proposta salva no Drive ainda.
+          </p>
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {visibleSaved.map((item) => (
+              <Link
+                key={item.id}
+                href={`/propostas/salva/${encodeURIComponent(item.id)}`}
+                className="rounded-2xl border border-navy/10 bg-white px-4 py-3 hover:border-brass/40"
+              >
+                <p className="text-sm font-semibold text-navy">
+                  {item.number} Rev.{item.revision}
+                </p>
+                <p className="mt-1 text-sm text-navy/65">
+                  {item.clientName || "Cliente sem nome"}
+                </p>
+                <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-navy/45">
+                  {item.status === "aprovada"
+                    ? `Aprovada${item.osNumber ? ` · OS ${item.osNumber}` : ""}`
+                    : "Aguardando aprovação do cliente"}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="flex flex-wrap items-center gap-3">
         <input

@@ -34,7 +34,14 @@ export type ProposalCounts = {
   densimeters: number;
 };
 
+export type ProposalStatus = "rascunho" | "aguardando" | "aprovada";
+
 export type ProposalDraft = {
+  /** Identifica esta proposta salva. Vazio enquanto ainda não foi gravada. */
+  id: string;
+  status: ProposalStatus;
+  osNumber: string;
+  savedAt: string;
   clientId: string;
   number: string;
   revision: string;
@@ -57,7 +64,23 @@ export type ProposalDraft = {
   notes: string;
   truckResponsibility: string;
   connections: ConnectionsMode;
+  connectionWithoutText: string;
+  connectionWithText: string;
   deliveryDays: string;
+  criteriaVolumetricTitle: string;
+  criteriaVolumetric: string;
+  criteriaDensityTitle: string;
+  criteriaDensity: string;
+  criteriaTemperatureTitle: string;
+  criteriaTemperature: string;
+  bank: string;
+  bankCode: string;
+  bankAccount: string;
+  bankAgency: string;
+  pix: string;
+  documentsStandards: string;
+  documentsInstruments: string;
+  documentsNorms: string;
 
   items: ProposalItem[];
   discount: string;
@@ -95,6 +118,12 @@ export const DEFAULT_PAYMENTS = [
   "20% no pedido + 20% na conclusão + 60% à 30DDL",
   "100% a 21 DDL",
 ];
+
+export const CONNECTION_WITHOUT_TEXT =
+  "Responsabilidade da empresa contratante com apoio do técnico da contratada, sendo necessário 1 pessoal da base para ficar no Preset e no apoio durante toda a calibração;";
+
+export const CONNECTION_WITH_TEXT =
+  "Responsabilidade da empresa contratada com apoio da contratante, sendo necessário 1 operador para ficar em cima do CT ou acompanhando durante a calibração;";
 
 export const ACCEPTANCE_CRITERIA = {
   volumetric:
@@ -251,6 +280,19 @@ export function servicesWithMode(draft: ProposalDraft, mode: ServiceMode) {
 export function proposalNumberLabel(draft: ProposalDraft): string {
   const rev = draft.revision.trim();
   return rev ? `${draft.number} Rev.${rev}` : draft.number;
+}
+
+export function nextProposalRevision(revision: string): string {
+  const current = Number.parseInt(revision.trim(), 10);
+  const next = Number.isFinite(current) ? current + 1 : 1;
+  return String(Math.max(0, next)).padStart(2, "0");
+}
+
+export function proposalLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 function toNumber(raw: string): number {
