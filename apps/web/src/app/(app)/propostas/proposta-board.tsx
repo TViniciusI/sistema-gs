@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { formatCnpj } from "@gs/shared";
+import { DeleteProposalButton } from "@/components/proposta/delete-proposal-button";
 import type { SavedProposalSummary } from "@/lib/proposta/drive-store";
 import { listLocalSavedProposals } from "@/lib/proposta/local-saved";
 
@@ -26,6 +27,7 @@ export function PropostaBoard({
 }) {
   const [query, setQuery] = useState("");
   const [localSaved, setLocalSaved] = useState<SavedProposalSummary[]>([]);
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
 
   useEffect(() => {
     setLocalSaved(
@@ -50,8 +52,10 @@ export function PropostaBoard({
     for (const item of [...saved, ...localSaved]) {
       if (!byId.has(item.id)) byId.set(item.id, item);
     }
-    return [...byId.values()].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  }, [saved, localSaved]);
+    return [...byId.values()]
+      .filter((item) => !hiddenIds.includes(item.id))
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  }, [saved, localSaved, hiddenIds]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,23 +119,36 @@ export function PropostaBoard({
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
             {visibleSaved.map((item) => (
-              <Link
+              <div
                 key={item.id}
-                href={`/propostas/salva/${encodeURIComponent(item.id)}`}
-                className="rounded-2xl border border-navy/10 bg-white px-4 py-3 hover:border-brass/40"
+                className="rounded-2xl border border-navy/10 bg-white px-4 py-3"
               >
-                <p className="text-sm font-semibold text-navy">
-                  {item.number} Rev.{item.revision}
-                </p>
-                <p className="mt-1 text-sm text-navy/65">
-                  {item.clientName || "Cliente sem nome"}
-                </p>
-                <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-navy/45">
-                  {item.status === "aprovada"
-                    ? `Aprovada${item.osNumber ? ` · OS ${item.osNumber}` : ""}`
-                    : "Aguardando aprovação do cliente"}
-                </p>
-              </Link>
+                <Link
+                  href={`/propostas/salva/${encodeURIComponent(item.id)}`}
+                  className="block hover:border-brass/40"
+                >
+                  <p className="text-sm font-semibold text-navy">
+                    {item.number} Rev.{item.revision}
+                  </p>
+                  <p className="mt-1 text-sm text-navy/65">
+                    {item.clientName || "Cliente sem nome"}
+                  </p>
+                  <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-navy/45">
+                    {item.status === "aprovada"
+                      ? `Aprovada${item.osNumber ? ` · OS ${item.osNumber}` : ""}`
+                      : "Aguardando aprovação do cliente"}
+                  </p>
+                </Link>
+                <div className="mt-3">
+                  <DeleteProposalButton
+                    id={item.id}
+                    number={item.number}
+                    onDeleted={() =>
+                      setHiddenIds((current) => [...current, item.id])
+                    }
+                  />
+                </div>
+              </div>
             ))}
           </div>
         )}

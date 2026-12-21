@@ -35,6 +35,28 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : String(value ?? "").trim();
 }
 
+function systemBaseLabel(system: CampoClient["systems"][number]): string {
+  return text(system.systemType) || text(system.installLocation) || "Sistema";
+}
+
+/** Nome do sistema no cadastro. Se o mesmo nome se repete, acrescenta o local. */
+function systemSuggestionLabel(
+  system: CampoClient["systems"][number],
+  systems: CampoClient["systems"],
+): string {
+  const base = systemBaseLabel(system);
+  const sameName = systems.filter((item) => systemBaseLabel(item) === base);
+  if (sameName.length < 2) return base;
+  const location = text(system.installLocation);
+  const withLocation = location ? `${base} · ${location}` : base;
+  const sameLocation = sameName.filter(
+    (item) => text(item.installLocation) === location,
+  );
+  if (sameLocation.length < 2) return withLocation;
+  const tag = text(system.tag);
+  return tag ? `${withLocation} · ${tag}` : withLocation;
+}
+
 function clientAddress(client: CampoClient): string {
   const raw = client.raw;
   const street = [text(raw.street), text(raw.number), text(raw.complement)]
@@ -79,10 +101,7 @@ export function buildProposalSeed(
       phone: client.basePhone,
       email: client.baseEmail,
       systems: client.systems.map((system) => ({
-        label:
-          system.systemType ||
-          system.installLocation ||
-          "Sistema",
+        label: systemSuggestionLabel(system, client.systems),
         meters: system.meterCount,
         pt100: system.pt100Count,
         meshes: system.meshCount,

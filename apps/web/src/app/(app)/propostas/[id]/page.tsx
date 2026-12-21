@@ -17,11 +17,12 @@ export default async function PropostaPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ nova?: string }>;
+  searchParams: Promise<{ nova?: string; continuar?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
   const fresh = query.nova === "1";
+  const resume = query.continuar === "1";
   const today = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "America/Sao_Paulo",
   }).format(new Date());
@@ -40,7 +41,7 @@ export default async function PropostaPage({
           status: os.status,
         }))
     : [];
-  const listed = fresh ? null : await listSavedProposals();
+  const listed = fresh || resume ? null : await listSavedProposals();
   const saved = (listed?.proposals || []).filter((item) => item.clientId === id);
   const editor = (
     <ProposalEditor seed={seed} existingOrders={existingOrders} fresh={fresh} />
@@ -52,7 +53,7 @@ export default async function PropostaPage({
         <PageHeader
           eyebrow="Propostas"
           title={
-            fresh
+            fresh || resume
               ? client
                 ? `Proposta · ${client.name}`
                 : "Nova proposta avulsa"
@@ -61,7 +62,7 @@ export default async function PropostaPage({
                 : "Proposta avulsa"
           }
           description={
-            fresh
+            fresh || resume
               ? client
                 ? "Dados do cliente já preenchidos. Complete vazões e valores, imprima no layout do book GS e, com a aprovação do cliente, gere a OS."
                 : "Proposta sem cadastro prévio: preencha os dados do cliente, imprima no layout do book GS e, com a aprovação, gere a OS."
@@ -69,7 +70,7 @@ export default async function PropostaPage({
           }
         />
       </div>
-      {fresh ? (
+      {fresh || resume ? (
         editor
       ) : (
         <PropostaEntrada

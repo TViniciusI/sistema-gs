@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getProfile } from "@/lib/auth";
-import { saveProposalToDrive } from "@/lib/proposta/drive-store";
+import {
+  deleteProposalFromDrive,
+  saveProposalToDrive,
+} from "@/lib/proposta/drive-store";
 import type { ProposalDraft } from "@/lib/proposta/model";
 
 export const runtime = "nodejs";
@@ -59,6 +62,31 @@ export async function POST(request: Request) {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Falha ao salvar no Drive.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const profile = await getProfile();
+    if (!profile) {
+      return NextResponse.json(
+        { ok: false, error: "Sessão expirada. Entre de novo." },
+        { status: 401 },
+      );
+    }
+    const body = (await request.json()) as { id?: string };
+    const result = await deleteProposalFromDrive(String(body.id || ""));
+    if (!result.ok) {
+      return NextResponse.json(
+        { ok: false, error: result.error || "Não foi possível apagar a proposta." },
+        { status: 502 },
+      );
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Não foi possível apagar a proposta.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 }

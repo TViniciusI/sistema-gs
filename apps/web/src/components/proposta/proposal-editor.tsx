@@ -33,12 +33,21 @@ import {
   type ProposalSystemRow,
   type ServiceMode,
 } from "@/lib/proposta/model";
-import { rememberSavedProposal } from "@/lib/proposta/local-saved";
+import {
+  clearLocalProposalDraft,
+  newProposalDraftKey,
+  readLocalProposalDraft,
+  savedProposalDraftKey,
+  writeLocalProposalDraft,
+} from "@/lib/proposta/local-draft";
+import {
+  forgetSavedProposal,
+  rememberSavedProposal,
+} from "@/lib/proposta/local-saved";
 import { proposalElementToPdfBase64 } from "@/lib/proposta/pdf-drive";
 import { AD_HOC_CLIENT_ID, type ProposalSeed } from "@/lib/proposta/seed";
 import { ProposalDocument } from "./proposal-document";
 
-const STORAGE_PREFIX = "gs-proposta:v3:";
 const APPROVAL_PREFIX = "gs-proposta-aprovacao:v1:";
 
 export type ExistingOsLite = {
@@ -216,14 +225,19 @@ function SmallButton({
   );
 }
 
-function loadSaved(seed: ProposalSeed): ProposalDraft | null {
+function loadSaved(
+  seed: ProposalSeed,
+  proposalId: string,
+): ProposalDraft | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + seed.clientId);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ProposalDraft>;
+    const key = proposalId
+      ? savedProposalDraftKey(seed.clientId, proposalId)
+      : newProposalDraftKey(seed.clientId);
+    const parsed = readLocalProposalDraft(key);
     if (!parsed || parsed.clientId !== seed.clientId || !Array.isArray(parsed.items)) {
       return null;
     }
+    if (proposalId && parsed.id && parsed.id !== proposalId) return null;
     const draft = normalizeProposalDraft(parsed, seed);
     return {
       ...draft,
@@ -319,18 +333,20 @@ function ProposalEditorInner({
   fresh: boolean;
 }) {
   const router = useRouter();
+  const proposalId = initialDraft?.id || "";
+  const draftKey = proposalId
+    ? savedProposalDraftKey(seed.clientId, proposalId)
+    : newProposalDraftKey(seed.clientId);
   const [saved] = useState(() => {
     if (fresh) {
-      try {
-        window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
-      } catch {
-        /* sem rascunho local: a proposta nova começa do cadastro */
-      }
+      clearLocalProposalDraft(newProposalDraftKey(seed.clientId));
       return null;
     }
+    const local = loadSaved(seed, proposalId);
+    if (proposalId && local) return local;
     return initialDraft
       ? normalizeProposalDraft(initialDraft, seed)
-      : loadSaved(seed);
+      : local;
   });
   const [draft, setDraft] = useState<ProposalDraft>(
     () => saved ?? draftFromSeed(seed),
@@ -339,6 +355,24 @@ function ProposalEditorInner({
   const [revisionChoice, setRevisionChoice] = useState(askRevision);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveError, setDriveError] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const recoveredLocal = Boolean(
+    proposalId &&
+      saved &&
+      initialDraft &&
+      JSON.stringify({
+        systems: saved.systems,
+        notes: saved.notes,
+        scope: saved.scope,
+        number: saved.number,
+      }) !==
+        JSON.stringify({
+          systems: initialDraft.systems,
+          notes: initialDraft.notes,
+          scope: initialDraft.scope,
+          number: initialDraft.number,
+        }),
+  );
   const [editBlock, setEditBlock] = useState<null | {
     title: string;
     fields: Array<{ key: keyof ProposalDraft; label: string; rows?: number }>;
@@ -357,15 +391,8 @@ function ProposalEditorInner({
   );
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_PREFIX + seed.clientId,
-        JSON.stringify(draft),
-      );
-    } catch {
-      /* armazenamento cheio ou bloqueado: a proposta continua na tela */
-    }
-  }, [draft, seed.clientId]);
+    writeLocalProposalDraft(draftKey, draft);
+  }, [draft, draftKey]);
 
   const patch = (changes: Partial<ProposalDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
@@ -437,7 +464,7 @@ function ProposalEditorInner({
     ) {
       return;
     }
-    window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
+    clearLocalProposalDraft(draftKey);
     setDraft(draftFromSeed(seed));
     setRestored(false);
   };
@@ -491,6 +518,43 @@ function ProposalEditorInner({
     window.print();
   };
 
+  const deleteProposal = async () => {
+    if (!draft.id) return;
+    if (
+      !window.confirm(
+        `Apagar a proposta ${draft.number || ""}? Ela sai da lista e deixa de abrir para revisão.`,
+      )
+    ) {
+      return;
+    }
+    setDriveError("");
+    setDeleteBusy(true);
+    try {
+      const res = await fetch("/api/propostas/drive", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: draft.id }),
+      });
+      const payload = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !payload.ok) {
+        setDriveError(payload.error || "Não foi possível apagar a proposta.");
+        return;
+      }
+      forgetSavedProposal(draft.id);
+      clearLocalProposalDraft(draftKey);
+      router.push("/propostas");
+      router.refresh();
+    } catch (error) {
+      setDriveError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível apagar a proposta.",
+      );
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   const saveToDrive = async () => {
     setDriveError("");
     setDriveBusy(true);
@@ -518,7 +582,8 @@ function ProposalEditorInner({
         return;
       }
       if (payload.draft) rememberSavedProposal(payload.draft);
-      window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
+      clearLocalProposalDraft(draftKey);
+      clearLocalProposalDraft(newProposalDraftKey(seed.clientId));
       router.push("/propostas");
       router.refresh();
     } catch (error) {
@@ -662,11 +727,21 @@ function ProposalEditorInner({
           <button
             type="button"
             onClick={() => void saveToDrive()}
-            disabled={driveBusy}
+            disabled={driveBusy || deleteBusy}
             className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2 disabled:opacity-60"
           >
             {driveBusy ? "Salvando no Drive…" : "Salvar no Drive"}
           </button>
+          {draft.id ? (
+            <button
+              type="button"
+              onClick={() => void deleteProposal()}
+              disabled={driveBusy || deleteBusy}
+              className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+            >
+              {deleteBusy ? "Apagando…" : "Apagar proposta"}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -739,9 +814,11 @@ function ProposalEditorInner({
           ))}
         </div>
         <p className="text-xs text-navy/50">
-          {restored
-            ? "Proposta aberta para edição."
-            : "Começa com um sistema. Inclua outro só se o serviço precisar."}{" "}
+          {recoveredLocal
+            ? "Edições que ainda não tinham sido salvas no Drive foram recuperadas."
+            : restored
+              ? "Proposta aberta para edição."
+              : "Começa com um sistema. Inclua outro só se o serviço precisar."}{" "}
           Salvar no Drive grava a proposta e volta para a lista.
         </p>
       </div>
@@ -914,7 +991,7 @@ function ProposalEditorInner({
         <div className="space-y-4">
           <Card
             title="Sistemas e produtos"
-            hint="O nome vem do sistema, não da TAG. Produto ou componente pode ser densidade, temperatura ou outro."
+            hint="As opções do campo Sistema vêm do cadastro deste cliente. O nome vem do sistema, não da TAG. Produto ou componente pode ser densidade, temperatura ou outro. A vazão não está no cadastro: o escritório preenche."
           >
             {draft.systems.length === 0 ? (
               <p className="text-sm text-navy/50">
@@ -922,12 +999,15 @@ function ProposalEditorInner({
               </p>
             ) : null}
             <datalist id="proposal-system-names">
-              {seed.client.systems
-                .map((system) => system.label)
-                .filter(Boolean)
-                .map((label, index) => (
-                  <option key={`${label}-${index}`} value={label} />
-                ))}
+              {[
+                ...new Set(
+                  seed.client.systems
+                    .map((system) => system.label)
+                    .filter(Boolean),
+                ),
+              ].map((label) => (
+                <option key={label} value={label} />
+              ))}
             </datalist>
             {draft.systems.map((row) => (
               <div

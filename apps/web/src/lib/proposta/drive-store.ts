@@ -96,8 +96,8 @@ export async function listSavedProposals(): Promise<{
     const drafts = await Promise.all(
       jsonFiles.map(async (file) => {
         const raw = await readDriveText(file.id);
-        const draft = JSON.parse(raw) as ProposalDraft;
-        if (!draft || !text(draft.id)) return null;
+        const draft = JSON.parse(raw) as ProposalDraft & { deleted?: boolean };
+        if (!draft || !text(draft.id) || draft.deleted) return null;
         const pdfName = file.name.replace(/\.json$/i, ".pdf");
         return summaryFromDraft(draft, file.folder, file.name, pdfName);
       }),
@@ -229,6 +229,78 @@ export async function saveProposalToDrive(input: {
 
   if (!saved.ok) return { ok: false, error: saved.error };
   return { ok: true, folderUrl: saved.folderUrl, draft };
+}
+
+/**
+ * Tira a proposta da lista do escritório. Marca todos os JSON desse id,
+ * inclusive um arquivo antigo que tenha ficado com o mesmo id.
+ */
+export async function deleteProposalFromDrive(
+  id: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const proposalId = text(id);
+  if (!proposalId) return { ok: false, error: "Proposta sem identificação." };
+
+  const listing = await listCampoOsDriveFilesFresh(PROPOSAL_DRIVE_ROOT);
+  const jsonFiles = listing.files.filter(
+    (file) =>
+      file.name.startsWith("Proposta_") &&
+      file.name.endsWith(".json") &&
+      file.name !== PROPOSAL_INDEX_NAME,
+  );
+  const matches: Array<{ folder: string; name: string; draft: ProposalDraft }> = [];
+  for (const file of jsonFiles) {
+    try {
+      const draft = JSON.parse(await readDriveText(file.id)) as ProposalDraft & {
+        deleted?: boolean;
+      };
+      if (text(draft?.id) === proposalId) {
+        matches.push({ folder: file.folder, name: file.name, draft });
+      }
+    } catch {
+      /* arquivo ilegível não impede apagar os demais */
+    }
+  }
+  if (matches.length === 0) {
+    return { ok: false, error: "Proposta salva não encontrada." };
+  }
+
+  const listed = await listSavedProposals();
+  const remaining = listed.proposals.filter((item) => item.id !== proposalId);
+  const files = matches.map((item) => ({
+    name: item.name,
+    data: Buffer.from(
+      JSON.stringify({
+        ...item.draft,
+        deleted: true,
+        savedAt: new Date().toISOString(),
+      }),
+      "utf8",
+    ).toString("base64"),
+    mime: "application/json",
+    folder: item.folder,
+  }));
+  if (listed.ok) {
+    files.push({
+      name: PROPOSAL_INDEX_NAME,
+      data: Buffer.from(JSON.stringify({ proposals: remaining }), "utf8").toString(
+        "base64",
+      ),
+      mime: "application/json",
+      folder: "Indice/propostas",
+    });
+  }
+
+  const saved = await saveCampoOsFolderFiles({
+    osId: `propostas:${proposalId}`,
+    osNumber: PROPOSAL_DRIVE_ROOT,
+    conflict: "replace",
+    files,
+  });
+  if (!saved.ok) {
+    return { ok: false, error: saved.error || "Não foi possível apagar a proposta." };
+  }
+  return { ok: true };
 }
 
 /** Depois que a OS nasce, a proposta passa a ficar na pasta dessa OS. */

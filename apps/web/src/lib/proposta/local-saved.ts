@@ -40,3 +40,15 @@ export function listLocalSavedProposals(): ProposalDraft[] {
 export function loadLocalSavedProposal(id: string): ProposalDraft | null {
   return readAll().find((item) => item.id === id) ?? null;
 }
+
+export function forgetSavedProposal(id: string) {
+  if (!id) return;
+  try {
+    window.localStorage.setItem(
+      KEY,
+      JSON.stringify(readAll().filter((item) => item.id !== id)),
+    );
+  } catch {
+    /* a lista local é só apoio */
+  }
+}
