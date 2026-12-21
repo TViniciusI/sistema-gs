@@ -10,7 +10,11 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from "react";
-import { draftFromSeed, newRowId } from "@/lib/proposta/draft";
+import {
+  draftFromSeed,
+  newRowId,
+  normalizeProposalDraft,
+} from "@/lib/proposta/draft";
 import {
   CONNECTIONS_LABELS,
   SERVICE_MODE_LABELS,
@@ -18,6 +22,7 @@ import {
   formatBrlInput,
   hasPrices,
   itemTotal,
+  nextProposalRevision,
   proposalSubtotal,
   proposalTotal,
   serviceText,
@@ -28,10 +33,12 @@ import {
   type ProposalSystemRow,
   type ServiceMode,
 } from "@/lib/proposta/model";
+import { rememberSavedProposal } from "@/lib/proposta/local-saved";
+import { proposalElementToPdfBase64 } from "@/lib/proposta/pdf-drive";
 import { AD_HOC_CLIENT_ID, type ProposalSeed } from "@/lib/proposta/seed";
 import { ProposalDocument } from "./proposal-document";
 
-const STORAGE_PREFIX = "gs-proposta:v2:";
+const STORAGE_PREFIX = "gs-proposta:v3:";
 const APPROVAL_PREFIX = "gs-proposta-aprovacao:v1:";
 
 export type ExistingOsLite = {
@@ -44,6 +51,31 @@ const inputClass =
   "w-full rounded-xl border border-navy/10 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-brass";
 const labelClass =
   "mb-1 block text-[11px] font-semibold uppercase tracking-[0.16em] text-navy/50";
+
+function CompactEdit({
+  title,
+  preview,
+  onEdit,
+}: {
+  title: string;
+  preview: string;
+  onEdit: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      className="w-full rounded-2xl border border-navy/10 bg-white px-3 py-2.5 text-left hover:border-brass/40"
+    >
+      <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-brass">
+        {title}
+      </span>
+      <span className="mt-1 line-clamp-2 block text-sm text-navy/70">
+        {preview || "Clique para editar"}
+      </span>
+    </button>
+  );
+}
 
 function Card({
   title,
@@ -93,6 +125,7 @@ function TextInput({
   placeholder,
   type = "text",
   inputMode,
+  list,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -100,12 +133,14 @@ function TextInput({
   placeholder?: string;
   type?: string;
   inputMode?: "decimal" | "numeric" | "text";
+  list?: string;
 }) {
   return (
     <input
       className={inputClass}
       type={type}
       inputMode={inputMode}
+      list={list}
       value={value}
       placeholder={placeholder}
       onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
@@ -181,15 +216,15 @@ function SmallButton({
   );
 }
 
-function loadSaved(clientId: string): ProposalDraft | null {
+function loadSaved(seed: ProposalSeed): ProposalDraft | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + clientId);
+    const raw = window.localStorage.getItem(STORAGE_PREFIX + seed.clientId);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ProposalDraft>;
-    if (!parsed || parsed.clientId !== clientId || !Array.isArray(parsed.items)) {
+    if (!parsed || parsed.clientId !== seed.clientId || !Array.isArray(parsed.items)) {
       return null;
     }
-    const draft = parsed as ProposalDraft;
+    const draft = normalizeProposalDraft(parsed, seed);
     return {
       ...draft,
       items: (draft.items || []).map((item) => ({
@@ -211,6 +246,20 @@ type Tab = "dados" | "previa";
 
 const subscribeNothing = () => () => {};
 
+function textEditValue(
+  draft: ProposalDraft,
+  target:
+    | { type: "scope" }
+    | { type: "notes" }
+    | { type: "truck" }
+    | { type: "service"; id: string },
+): string {
+  if (target.type === "scope") return draft.scope;
+  if (target.type === "notes") return draft.notes;
+  if (target.type === "truck") return draft.truckResponsibility;
+  return draft.services.find((service) => service.id === target.id)?.text || "";
+}
+
 function loadAlreadyApproved(clientId: string): boolean {
   try {
     return window.localStorage.getItem(APPROVAL_PREFIX + clientId) === "1";
@@ -223,9 +272,15 @@ function loadAlreadyApproved(clientId: string): boolean {
 export function ProposalEditor({
   seed,
   existingOrders = [],
+  initialDraft = null,
+  askRevision = false,
+  fresh = false,
 }: {
   seed: ProposalSeed;
   existingOrders?: ExistingOsLite[];
+  initialDraft?: ProposalDraft | null;
+  askRevision?: boolean;
+  fresh?: boolean;
 }) {
   const mounted = useSyncExternalStore(
     subscribeNothing,
@@ -239,22 +294,63 @@ export function ProposalEditor({
       </div>
     );
   }
-  return <ProposalEditorInner seed={seed} existingOrders={existingOrders} />;
+  return (
+    <ProposalEditorInner
+      seed={seed}
+      existingOrders={existingOrders}
+      initialDraft={initialDraft}
+      askRevision={askRevision}
+      fresh={fresh}
+    />
+  );
 }
 
 function ProposalEditorInner({
   seed,
   existingOrders,
+  initialDraft,
+  askRevision,
+  fresh,
 }: {
   seed: ProposalSeed;
   existingOrders: ExistingOsLite[];
+  initialDraft: ProposalDraft | null;
+  askRevision: boolean;
+  fresh: boolean;
 }) {
   const router = useRouter();
-  const [saved] = useState(() => loadSaved(seed.clientId));
+  const [saved] = useState(() => {
+    if (fresh) {
+      try {
+        window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
+      } catch {
+        /* sem rascunho local: a proposta nova começa do cadastro */
+      }
+      return null;
+    }
+    return initialDraft
+      ? normalizeProposalDraft(initialDraft, seed)
+      : loadSaved(seed);
+  });
   const [draft, setDraft] = useState<ProposalDraft>(
     () => saved ?? draftFromSeed(seed),
   );
   const [restored, setRestored] = useState(saved !== null);
+  const [revisionChoice, setRevisionChoice] = useState(askRevision);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveError, setDriveError] = useState("");
+  const [editBlock, setEditBlock] = useState<null | {
+    title: string;
+    fields: Array<{ key: keyof ProposalDraft; label: string; rows?: number }>;
+  }>(null);
+  const [textEdit, setTextEdit] = useState<null | {
+    title: string;
+    target:
+      | { type: "scope" }
+      | { type: "notes" }
+      | { type: "truck" }
+      | { type: "service"; id: string };
+  }>(null);
   const [tab, setTab] = useState<Tab>("dados");
   const [alreadyApproved, setAlreadyApproved] = useState(() =>
     loadAlreadyApproved(seed.clientId),
@@ -349,6 +445,7 @@ function ProposalEditorInner({
   const osQuery = () =>
     new URLSearchParams({
       proposta: draft.number,
+      ...(draft.id ? { propostaId: draft.id } : {}),
       ...(seed.clientId === AD_HOC_CLIENT_ID
         ? { nome: draft.clientName, cnpj: draft.cnpj }
         : { cliente: seed.clientId }),
@@ -364,9 +461,13 @@ function ProposalEditorInner({
   };
 
   const approve = () => {
+    if (!draft.id) {
+      window.alert("Salve a proposta no Drive antes de gerar a OS.");
+      return;
+    }
     if (
       !window.confirm(
-        "O cliente aprovou esta proposta? Vamos abrir a nova OS com os dados dele.",
+        "O cliente aprovou esta proposta? Na próxima tela você informa os sistemas e as calibrações da OS.",
       )
     ) {
       return;
@@ -390,8 +491,156 @@ function ProposalEditorInner({
     window.print();
   };
 
+  const saveToDrive = async () => {
+    setDriveError("");
+    setDriveBusy(true);
+    try {
+      setTab("previa");
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
+      const root = document.getElementById("proposal-document");
+      if (!root) {
+        setDriveError("Abra a prévia do documento e tente de novo.");
+        return;
+      }
+      const pdfBase64 = await proposalElementToPdfBase64(root);
+      const res = await fetch("/api/propostas/drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ draft, pdfBase64 }),
+      });
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        draft?: ProposalDraft;
+      };
+      if (!res.ok || !payload.ok) {
+        setDriveError(payload.error || "Não foi possível salvar no Drive.");
+        return;
+      }
+      if (payload.draft) rememberSavedProposal(payload.draft);
+      window.localStorage.removeItem(STORAGE_PREFIX + seed.clientId);
+      router.push("/propostas");
+      router.refresh();
+    } catch (error) {
+      setDriveError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível salvar no Drive.",
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
   return (
     <div>
+      {revisionChoice ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-xl">
+            <p className="font-serif text-xl text-navy">Abrir proposta salva</p>
+            <p className="mt-2 text-sm text-navy/65">
+              A revisão atual é {draft.revision || "00"}. Editar sem revisar
+              mantém esse número. Revisar passa para{" "}
+              {nextProposalRevision(draft.revision || "00")}.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="rounded-xl border border-navy/15 px-4 py-2 text-sm font-semibold text-navy"
+                onClick={() => setRevisionChoice(false)}
+              >
+                Editar sem revisar
+              </button>
+              <button
+                type="button"
+                className="rounded-xl bg-navy px-4 py-2 text-sm font-semibold text-brass"
+                onClick={() => {
+                  setDraft((current) => ({
+                    ...current,
+                    revision: nextProposalRevision(current.revision || "00"),
+                    status: "rascunho",
+                  }));
+                  setRevisionChoice(false);
+                }}
+              >
+                Revisar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {editBlock ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="font-serif text-xl text-navy">{editBlock.title}</p>
+              <button
+                type="button"
+                className="rounded-xl bg-navy px-3 py-2 text-sm font-semibold text-brass"
+                onClick={() => setEditBlock(null)}
+              >
+                Fechar
+              </button>
+            </div>
+            <div className="space-y-3">
+              {editBlock.fields.map((field) => (
+                <Field key={String(field.key)} label={field.label}>
+                  {field.rows ? (
+                    <TextArea
+                      rows={field.rows}
+                      value={String(draft[field.key] ?? "")}
+                      onChange={(value) =>
+                        patch({ [field.key]: value } as Partial<ProposalDraft>)
+                      }
+                    />
+                  ) : (
+                    <TextInput
+                      value={String(draft[field.key] ?? "")}
+                      onChange={(value) =>
+                        patch({ [field.key]: value } as Partial<ProposalDraft>)
+                      }
+                    />
+                  )}
+                </Field>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {textEdit ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="font-serif text-xl text-navy">{textEdit.title}</p>
+              <button
+                type="button"
+                className="rounded-xl bg-navy px-3 py-2 text-sm font-semibold text-brass"
+                onClick={() => setTextEdit(null)}
+              >
+                Fechar
+              </button>
+            </div>
+            <TextArea
+              rows={10}
+              value={textEditValue(draft, textEdit.target)}
+              onChange={(value) => {
+                if (textEdit.target.type === "scope") patch({ scope: value });
+                else if (textEdit.target.type === "notes") patch({ notes: value });
+                else if (textEdit.target.type === "truck") {
+                  patch({ truckResponsibility: value });
+                } else {
+                  setServiceText(textEdit.target.id, value);
+                }
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+      {driveError ? (
+        <p className="no-print mb-3 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {driveError}
+        </p>
+      ) : null}
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/propostas"
@@ -406,9 +655,17 @@ function ProposalEditorInner({
           <button
             type="button"
             onClick={print}
-            className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2"
+            className="rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-paper"
           >
             Imprimir / salvar PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => void saveToDrive()}
+            disabled={driveBusy}
+            className="rounded-xl bg-brass px-4 py-2.5 text-sm font-semibold text-navy hover:bg-brass-2 disabled:opacity-60"
+          >
+            {driveBusy ? "Salvando no Drive…" : "Salvar no Drive"}
           </button>
         </div>
       </div>
@@ -483,9 +740,9 @@ function ProposalEditorInner({
         </div>
         <p className="text-xs text-navy/50">
           {restored
-            ? "Rascunho recuperado deste navegador."
-            : "Preenchida com o cadastro do cliente."}{" "}
-          Alterações ficam salvas neste navegador.
+            ? "Proposta aberta para edição."
+            : "Começa com um sistema. Inclua outro só se o serviço precisar."}{" "}
+          Salvar no Drive grava a proposta e volta para a lista.
         </p>
       </div>
 
@@ -578,13 +835,13 @@ function ProposalEditorInner({
           </Card>
 
           <Card title="Objeto e escopo">
-            <Field label="Objeto e escopo">
-              <TextArea
-                rows={3}
-                value={draft.scope}
-                onChange={(scope) => patch({ scope })}
-              />
-            </Field>
+            <CompactEdit
+              title="Objeto e escopo"
+              preview={draft.scope}
+              onEdit={() =>
+                setTextEdit({ title: "Objeto e escopo", target: { type: "scope" } })
+              }
+            />
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(
                 [
@@ -638,10 +895,15 @@ function ProposalEditorInner({
                   </select>
                 </div>
                 {service.mode !== "off" ? (
-                  <TextArea
-                    rows={2}
-                    value={service.text}
-                    onChange={(text) => setServiceText(service.id, text)}
+                  <CompactEdit
+                    title="Descrição"
+                    preview={service.text}
+                    onEdit={() =>
+                      setTextEdit({
+                        title: service.title,
+                        target: { type: "service", id: service.id },
+                      })
+                    }
                   />
                 ) : null}
               </div>
@@ -652,13 +914,21 @@ function ProposalEditorInner({
         <div className="space-y-4">
           <Card
             title="Sistemas e produtos"
-            hint="Vêm dos medidores do cadastro do cliente. Preencha a vazão (L/min) de cada sistema."
+            hint="O nome vem do sistema, não da TAG. Produto ou componente pode ser densidade, temperatura ou outro."
           >
             {draft.systems.length === 0 ? (
               <p className="text-sm text-navy/50">
                 Nenhum medidor encontrado no cadastro do cliente.
               </p>
             ) : null}
+            <datalist id="proposal-system-names">
+              {seed.client.systems
+                .map((system) => system.label)
+                .filter(Boolean)
+                .map((label, index) => (
+                  <option key={`${label}-${index}`} value={label} />
+                ))}
+            </datalist>
             {draft.systems.map((row) => (
               <div
                 key={row.id}
@@ -667,12 +937,15 @@ function ProposalEditorInner({
                 <Field label="Sistema">
                   <TextInput
                     value={row.system}
+                    list="proposal-system-names"
+                    placeholder="Nome do sistema"
                     onChange={(system) => patchSystem(row.id, { system })}
                   />
                 </Field>
                 <Field label="Produto / componente">
                   <TextInput
                     value={row.product}
+                    placeholder="Densidade, temperatura ou outro"
                     onChange={(product) => patchSystem(row.id, { product })}
                   />
                 </Field>
@@ -733,13 +1006,16 @@ function ProposalEditorInner({
           </Card>
 
           <Card title="Informações adicionais">
-            <Field label="Observação extra (opcional)">
-              <TextArea
-                rows={2}
-                value={draft.notes}
-                onChange={(notes) => patch({ notes })}
-              />
-            </Field>
+            <CompactEdit
+              title="Observação extra (opcional)"
+              preview={draft.notes}
+              onEdit={() =>
+                setTextEdit({
+                  title: "Observação extra",
+                  target: { type: "notes" },
+                })
+              }
+            />
             <Grid>
               <Field label="Entrega do certificado (dias úteis)">
                 <TextInput
@@ -766,15 +1042,16 @@ function ProposalEditorInner({
                 </select>
               </Field>
             </Grid>
-            <Field label="Caminhões tanque (responsabilidade)">
-              <TextArea
-                rows={2}
-                value={draft.truckResponsibility}
-                onChange={(truckResponsibility) =>
-                  patch({ truckResponsibility })
-                }
-              />
-            </Field>
+            <CompactEdit
+              title="Caminhões tanque (responsabilidade)"
+              preview={draft.truckResponsibility}
+              onEdit={() =>
+                setTextEdit({
+                  title: "Caminhões tanque",
+                  target: { type: "truck" },
+                })
+              }
+            />
           </Card>
 
           <Card
@@ -918,6 +1195,68 @@ function ProposalEditorInner({
               + Opção de pagamento
             </SmallButton>
           </Card>
+
+          <CompactEdit
+            title="Critérios de aceitação"
+            preview={draft.criteriaVolumetric}
+            onEdit={() =>
+              setEditBlock({
+                title: "Critérios de aceitação",
+                fields: [
+                  { key: "criteriaVolumetricTitle", label: "Título volumétrica" },
+                  { key: "criteriaVolumetric", label: "Calibração volumétrica", rows: 4 },
+                  { key: "criteriaDensityTitle", label: "Título densidade" },
+                  { key: "criteriaDensity", label: "Calibração de densidade", rows: 3 },
+                  { key: "criteriaTemperatureTitle", label: "Título temperatura" },
+                  { key: "criteriaTemperature", label: "Temperatura / malha", rows: 3 },
+                ],
+              })
+            }
+          />
+          <CompactEdit
+            title="Dados bancários"
+            preview={`${draft.bank} · Ag. ${draft.bankAgency} · ${draft.bankAccount}`}
+            onEdit={() =>
+              setEditBlock({
+                title: "Dados bancários",
+                fields: [
+                  { key: "bank", label: "Banco" },
+                  { key: "bankCode", label: "Código" },
+                  { key: "bankAccount", label: "Conta corrente" },
+                  { key: "bankAgency", label: "Agência" },
+                  { key: "pix", label: "Pix" },
+                ],
+              })
+            }
+          />
+          <CompactEdit
+            title="Responsabilidades"
+            preview={draft.truckResponsibility}
+            onEdit={() =>
+              setEditBlock({
+                title: "Responsabilidades",
+                fields: [
+                  { key: "truckResponsibility", label: "Caminhões tanque", rows: 3 },
+                  { key: "connectionWithoutText", label: "Sem assistente técnico", rows: 3 },
+                  { key: "connectionWithText", label: "Com assistente técnico", rows: 3 },
+                ],
+              })
+            }
+          />
+          <CompactEdit
+            title="Documentos a serem entregues"
+            preview={draft.documentsInstruments}
+            onEdit={() =>
+              setEditBlock({
+                title: "Documentos a serem entregues",
+                fields: [
+                  { key: "documentsStandards", label: "Dos padrões", rows: 4 },
+                  { key: "documentsInstruments", label: "Dos instrumentos", rows: 4 },
+                  { key: "documentsNorms", label: "Norma a ser aplicada", rows: 4 },
+                ],
+              })
+            }
+          />
 
           <Card title="Assinatura">
             <Grid>

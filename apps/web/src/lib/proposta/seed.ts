@@ -80,9 +80,8 @@ export function buildProposalSeed(
       email: client.baseEmail,
       systems: client.systems.map((system) => ({
         label:
-          system.tag ||
-          system.installLocation ||
           system.systemType ||
+          system.installLocation ||
           "Sistema",
         meters: system.meterCount,
         pt100: system.pt100Count,

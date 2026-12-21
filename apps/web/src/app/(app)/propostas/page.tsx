@@ -1,20 +1,27 @@
 import { PageHeader } from "@/components/ui";
 import { listCampoClients } from "@/lib/campo-data";
+import { listSavedProposals } from "@/lib/proposta/drive-store";
 import { PropostaBoard } from "./proposta-board";
 
 export const dynamic = "force-dynamic";
 
 export default async function PropostasPage() {
-  const clients = await listCampoClients();
+  const [clients, saved] = await Promise.all([
+    listCampoClients(),
+    listSavedProposals(),
+  ]);
 
   return (
     <div>
       <PageHeader
         eyebrow="Comercial"
         title="Propostas"
-        description="Escolha o cliente para gerar a proposta técnica comercial. A OS só é gerada depois que o cliente aprovar."
+        description="Salve a proposta no Drive. Ela fica aguardando a aprovação do cliente. A OS só é gerada depois dessa confirmação."
       />
       <PropostaBoard
+        saved={saved.proposals}
+        savedError={saved.ok ? "" : saved.error || ""}
+        driveFolderUrl={saved.folderUrl || ""}
         clients={clients
           .map((client) => ({
             id: client.id,

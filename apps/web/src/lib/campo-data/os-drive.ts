@@ -114,6 +114,23 @@ async function fetchCampoOsDriveFiles(
   };
 }
 
+/** Lista a pasta agora, sem o cache curto da navegação das OS. */
+export async function listCampoOsDriveFilesFresh(osNumber: string) {
+  const number = text(osNumber);
+  if (!number) {
+    return {
+      ok: false,
+      osNumber: "",
+      folderKey: "",
+      folderUrl: "",
+      files: [],
+      error: "OS sem número",
+      source: "known-folders",
+    } satisfies CampoOsDriveListing;
+  }
+  return fetchCampoOsDriveFiles(number);
+}
+
 /** Listagem Drive da OS — cache curto (navegação OS↔documentos↔certificados). */
 export const listCampoOsDriveFiles = cache(async (osNumber: string) => {
   const number = text(osNumber);
