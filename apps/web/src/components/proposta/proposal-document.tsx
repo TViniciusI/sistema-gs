@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  ACCEPTANCE_CRITERIA,
   GS_ABOUT,
   GS_COMPANY,
   GS_MISSION,
@@ -8,6 +7,7 @@ import {
   GS_QUALITY_POLICY,
   GS_STANDARDS,
   GS_VISION,
+  proposalLines,
   formatBrl,
   formatDateBr,
   formatDateLong,
@@ -230,15 +230,15 @@ function CompanySection() {
   );
 }
 
-function BankPairs() {
+function BankPairs({ draft }: { draft: ProposalDraft }) {
   return (
     <Pairs
       rows={[
-        ["Banco", GS_COMPANY.bank],
-        ["Código", GS_COMPANY.bankCode],
-        ["Conta Corrente", GS_COMPANY.bankAccount],
-        ["Agência", GS_COMPANY.bankAgency],
-        ["Pix", GS_COMPANY.pix],
+        ["Banco", draft.bank],
+        ["Código", draft.bankCode],
+        ["Conta Corrente", draft.bankAccount],
+        ["Agência", draft.bankAgency],
+        ["Pix", draft.pix],
       ]}
     />
   );
@@ -268,7 +268,7 @@ function ClientAndScope({ draft }: { draft: ProposalDraft }) {
       </div>
       <div className="pp-keep">
         <Title>Dados Bancários</Title>
-        <BankPairs />
+        <BankPairs draft={draft} />
       </div>
       <Title>Descrição do Serviço</Title>
       <Sub>1. Objeto e Escopo</Sub>
@@ -301,6 +301,17 @@ function ClientAndScope({ draft }: { draft: ProposalDraft }) {
   );
 }
 
+function measureCell(
+  row: ProposalDraft["systems"][number],
+  showName: boolean,
+): string {
+  const name = row.measureName?.trim() || "";
+  const value = row.flow.trim();
+  if (showName && name && value) return `${name}: ${value}`;
+  if (showName && name) return name;
+  return value || "—";
+}
+
 function SystemsSection({ draft }: { draft: ProposalDraft }) {
   const summary = (
     [
@@ -310,7 +321,22 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
       ["Densímetros", draft.counts.densimeters],
     ] as Array<[string, number]>
   ).filter(([, count]) => count > 0);
-  const showFlow = draft.systems.some((row) => row.flow.trim());
+  const showFlow = draft.systems.some(
+    (row) => row.flow.trim() || row.measureName?.trim(),
+  );
+  const measureNames = [
+    ...new Set(
+      draft.systems
+        .map((row) => row.measureName?.trim() || "")
+        .filter(Boolean),
+    ),
+  ];
+  const measureHeader =
+    measureNames.length === 1
+      ? measureNames[0]
+      : measureNames.length > 1
+        ? "Medição"
+        : "Vazão (L/min)";
   if (summary.length === 0 && draft.systems.length === 0) return null;
   return (
     <>
@@ -332,13 +358,13 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
               "Sistema",
               "Produto / Componente",
               "Qtd.",
-              ...(showFlow ? ["Vazão (L/min)"] : []),
+              ...(showFlow ? [measureHeader] : []),
             ]}
             rows={draft.systems.map((row) => [
               row.system,
               row.product || "—",
               String(row.quantity),
-              ...(showFlow ? [row.flow.trim() || "—"] : []),
+              ...(showFlow ? [measureCell(row, measureNames.length > 1)] : []),
             ])}
             widths={
               showFlow ? ["27%", "27%", "9%", "37%"] : ["44%", "44%", "12%"]
@@ -361,42 +387,9 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
   const showWithout = draft.connections !== "withTechnician";
   const showWith = draft.connections !== "withoutTechnician";
 
-  const instruments: string[] = [];
-  if (hasVolumetric) {
-    instruments.push(
-      "Certificado volumétrico rastreado dos medidores, com a utilização do Master Meter da GS SOLUÇÕES;",
-    );
-  }
-  if (hasTemperature) {
-    instruments.push(
-      "Certificado rastreado das calibrações dos sensores de temperatura e malhas;",
-    );
-  }
-  if (hasDensity) {
-    instruments.push("Certificado rastreado das calibrações de densidade;");
-  }
-  if (instruments.length === 0) {
-    instruments.push("Certificados rastreados das calibrações realizadas;");
-  }
-
-  const standards = ["Certificado acreditado dos padrões a serem utilizados;"];
-  if (hasTemperature) {
-    standards.push(
-      "Certificado rastreado do gerador de sinais e do bloco seco a serem utilizados na calibração dos PT100 e da malha de temperatura;",
-    );
-  }
-
-  const norms: string[] = [];
-  if (hasVolumetric) {
-    norms.push(
-      "Serviço de calibração volumétrica, com base na portaria do Inmetro Nº 291, de 07 de julho de 2021;",
-    );
-  }
-  if (hasTemperature || hasDensity) {
-    norms.push(
-      "Serviço de calibração de temperatura, malha e densidade com base na norma internacional IEC 60751;",
-    );
-  }
+  const instruments = proposalLines(draft.documentsInstruments);
+  const standards = proposalLines(draft.documentsStandards);
+  const norms = proposalLines(draft.documentsNorms);
 
   return (
     <>
@@ -414,20 +407,20 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
           <Title>Critérios de Aceitação</Title>
           {hasVolumetric ? (
             <Statement
-              title="Calibração Volumétrica"
-              text={ACCEPTANCE_CRITERIA.volumetric}
+              title={draft.criteriaVolumetricTitle}
+              text={draft.criteriaVolumetric}
             />
           ) : null}
           {hasDensity ? (
             <Statement
-              title="Calibração de Densidade"
-              text={ACCEPTANCE_CRITERIA.density}
+              title={draft.criteriaDensityTitle}
+              text={draft.criteriaDensity}
             />
           ) : null}
           {hasTemperature ? (
             <Statement
-              title="Calibração de Temperatura / Malha de Temperatura"
-              text={ACCEPTANCE_CRITERIA.temperature}
+              title={draft.criteriaTemperatureTitle}
+              text={draft.criteriaTemperature}
             />
           ) : null}
         </>
@@ -439,13 +432,13 @@ function AdditionalInfo({ draft }: { draft: ProposalDraft }) {
       {showWithout ? (
         <Statement
           title="Conexões de processo – sem assistente técnico"
-          text="Responsabilidade da empresa contratante com apoio do técnico da contratada, sendo necessário 1 pessoal da base para ficar no Preset e no apoio durante toda a calibração;"
+          text={draft.connectionWithoutText}
         />
       ) : null}
       {showWith ? (
         <Statement
           title="Conexões de processo – com assistente técnico"
-          text="Responsabilidade da empresa contratada com apoio da contratante, sendo necessário 1 operador para ficar em cima do CT ou acompanhando durante a calibração;"
+          text={draft.connectionWithText}
         />
       ) : null}
       <Title>Documentos a serem Entregues</Title>
@@ -511,7 +504,9 @@ function Investment({ draft }: { draft: ProposalDraft }) {
           rows={[
             ["Impostos", draft.taxes.trim() || "—"],
             ["Valor do Serviço", money(subtotal)],
-            ["Desconto", discount > 0 ? `- ${formatBrl(discount)}` : "—"],
+            ...(discount > 0
+              ? [["Desconto", `- ${formatBrl(discount)}`] as [string, string]]
+              : []),
             ["Valor total da Proposta", money(proposalTotal(draft))],
             ...payments.map((payment, index) => [
               `Condição de Pagamento – Opção ${index + 1}`,

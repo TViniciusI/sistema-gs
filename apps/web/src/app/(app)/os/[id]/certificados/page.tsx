@@ -22,6 +22,10 @@ import {
   certificateCalibrationDate,
   nextCalibrationDateFrom,
 } from "@/lib/certificado/dates";
+import {
+  certificateSignatory,
+  osFuncoesFromRaw,
+} from "@/lib/certificado/signatory";
 
 export const dynamic = "force-dynamic";
 
@@ -187,7 +191,14 @@ export default async function OsCertificadosPage({
                   ),
                 ),
               technicianName: stripDevTestPersonNames(
-                text(raw.technicianName) || text(raw.fieldTechnicianName),
+                certificateSignatory({
+                  stored: text(raw.technicianName),
+                  fieldTechnicianName: text(raw.fieldTechnicianName),
+                  osTechnicianName: os.technicianName,
+                  funcoes: osFuncoesFromRaw(os.raw),
+                }) ||
+                  text(raw.technicianName) ||
+                  text(raw.fieldTechnicianName),
               ),
               jobId: job?.id || slot.jobId || text(slotRaw.jobId) || "",
               product: text(slotRaw.product) || text(raw.fluid),

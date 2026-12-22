@@ -172,6 +172,10 @@ function handle_(p) {
     if (!hasToken_(p)) return json_({ ok: false, error: 'Sem permissão' });
     return listOsDrive_(p);
   }
+  if (action === 'getdrivefile' || action === 'drive.file') {
+    if (!hasToken_(p)) return json_({ ok: false, error: 'Sem permissão' });
+    return getDriveFile_(p);
+  }
   const ss = spreadsheet_();
   if (GATED_WRITE_ACTIONS_.indexOf(action) >= 0 && Number(p.appBuild || 0) < MIN_WRITE_BUILD) {
     return json_({
@@ -4798,6 +4802,57 @@ function listOsDriveFilesRecursive_(folder, prefix, out, depth) {
         : '',
     });
     if (out.length >= 400) return;
+  }
+}
+
+function driveFolderInsideRoot_(folder, rootId, depth) {
+  if (!folder || depth > 12) return false;
+  if (folder.getId() === rootId) return true;
+  const parents = folder.getParents();
+  while (parents.hasNext()) {
+    if (driveFolderInsideRoot_(parents.next(), rootId, depth + 1)) return true;
+  }
+  return false;
+}
+
+function driveFileInsideRoot_(file, rootId) {
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    if (driveFolderInsideRoot_(parents.next(), rootId, 0)) return true;
+  }
+  return false;
+}
+
+/** Lê um arquivo da pasta do escritório. O link público do Drive pede login. */
+function getDriveFile_(p) {
+  try {
+    const fileId = String(p.fileId || p.id || '').trim();
+    if (!fileId) return json_({ ok: false, error: 'Arquivo sem id' });
+    const root = filesRoot_();
+    const file = DriveApp.getFileById(fileId);
+    if (file.isTrashed()) {
+      return json_({ ok: false, error: 'Arquivo na lixeira' });
+    }
+    if (!driveFileInsideRoot_(file, root.getId())) {
+      return json_({ ok: false, error: 'Arquivo fora da pasta do escritório' });
+    }
+    const blob = file.getBlob();
+    const bytes = blob.getBytes();
+    if (bytes.length > 7000000) {
+      return json_({ ok: false, error: 'Arquivo grande demais para ler' });
+    }
+    return json_({
+      ok: true,
+      id: file.getId(),
+      name: file.getName(),
+      mimeType: String(file.getMimeType() || blob.getContentType() || ''),
+      data: Utilities.base64Encode(bytes),
+    });
+  } catch (error) {
+    return json_({
+      ok: false,
+      error: String((error && error.message) || error),
+    });
   }
 }
 

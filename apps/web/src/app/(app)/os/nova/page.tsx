@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import {
+  getCampoClient,
   isFieldTechnicianUser,
   listCampoClients,
   listCampoUsers,
 } from "@/lib/campo-data";
+import { loadSavedProposal } from "@/lib/proposta/drive-store";
+import { instrumentsFromClient } from "@/lib/proposta/os-slots";
 import { OsCreateForm } from "./os-create-form";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +18,22 @@ export default async function NovaOsPage({
   searchParams: Promise<{
     cliente?: string;
     proposta?: string;
+    propostaId?: string;
     nome?: string;
     cnpj?: string;
   }>;
 }) {
   const query = await searchParams;
-  const [clients, users] = await Promise.all([
+  const [clients, users, proposal, proposalClient] = await Promise.all([
     listCampoClients(),
     listCampoUsers(),
+    query.propostaId ? loadSavedProposal(query.propostaId) : Promise.resolve(null),
+    query.cliente ? getCampoClient(query.cliente) : Promise.resolve(null),
   ]);
+  const instruments = proposalClient ? instrumentsFromClient(proposalClient) : [];
+  const proposalSystems = (proposal?.systems || [])
+    .map((row) => row.system.trim())
+    .filter(Boolean);
 
   const clientOptions = clients
     .map((client) => ({
@@ -76,8 +86,11 @@ export default async function NovaOsPage({
         technicians={technicians}
         initialClientId={query.cliente ?? ""}
         proposalNumber={query.proposta ?? ""}
+        proposalId={query.propostaId ?? ""}
         initialName={query.nome ?? ""}
         initialCnpj={query.cnpj ?? ""}
+        proposalSystems={proposalSystems}
+        instruments={instruments}
       />
     </div>
   );
