@@ -14,7 +14,9 @@ export type ProposalSystemRow = {
   system: string;
   product: string;
   quantity: number;
-  /** Vazões em L/min — não existe no cadastro, o escritório preenche. */
+  /** Nome da medição: vazão, densidade, temperatura ou outro componente. */
+  measureName: string;
+  /** Valor da medição — não existe no cadastro, o escritório preenche. */
   flow: string;
 };
 

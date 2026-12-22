@@ -38,6 +38,7 @@ function blankSystemRow(): ProposalSystemRow {
     system: "",
     product: "",
     quantity: 1,
+    measureName: "",
     flow: "",
   };
 }
@@ -277,7 +278,12 @@ export function normalizeProposalDraft(
     services: Array.isArray(raw.services) ? raw.services : base.services,
     systems:
       Array.isArray(raw.systems) && raw.systems.length > 0
-        ? raw.systems
+        ? raw.systems.map((row) => ({
+            ...row,
+            measureName:
+              typeof row.measureName === "string" ? row.measureName : "",
+            flow: typeof row.flow === "string" ? row.flow : "",
+          }))
         : base.systems,
     items: Array.isArray(raw.items) ? raw.items : base.items,
     payments: Array.isArray(raw.payments) ? raw.payments : base.payments,

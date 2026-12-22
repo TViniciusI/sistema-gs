@@ -301,6 +301,17 @@ function ClientAndScope({ draft }: { draft: ProposalDraft }) {
   );
 }
 
+function measureCell(
+  row: ProposalDraft["systems"][number],
+  showName: boolean,
+): string {
+  const name = row.measureName?.trim() || "";
+  const value = row.flow.trim();
+  if (showName && name && value) return `${name}: ${value}`;
+  if (showName && name) return name;
+  return value || "—";
+}
+
 function SystemsSection({ draft }: { draft: ProposalDraft }) {
   const summary = (
     [
@@ -310,7 +321,22 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
       ["Densímetros", draft.counts.densimeters],
     ] as Array<[string, number]>
   ).filter(([, count]) => count > 0);
-  const showFlow = draft.systems.some((row) => row.flow.trim());
+  const showFlow = draft.systems.some(
+    (row) => row.flow.trim() || row.measureName?.trim(),
+  );
+  const measureNames = [
+    ...new Set(
+      draft.systems
+        .map((row) => row.measureName?.trim() || "")
+        .filter(Boolean),
+    ),
+  ];
+  const measureHeader =
+    measureNames.length === 1
+      ? measureNames[0]
+      : measureNames.length > 1
+        ? "Medição"
+        : "Vazão (L/min)";
   if (summary.length === 0 && draft.systems.length === 0) return null;
   return (
     <>
@@ -332,13 +358,13 @@ function SystemsSection({ draft }: { draft: ProposalDraft }) {
               "Sistema",
               "Produto / Componente",
               "Qtd.",
-              ...(showFlow ? ["Vazão (L/min)"] : []),
+              ...(showFlow ? [measureHeader] : []),
             ]}
             rows={draft.systems.map((row) => [
               row.system,
               row.product || "—",
               String(row.quantity),
-              ...(showFlow ? [row.flow.trim() || "—"] : []),
+              ...(showFlow ? [measureCell(row, measureNames.length > 1)] : []),
             ])}
             widths={
               showFlow ? ["27%", "27%", "9%", "37%"] : ["44%", "44%", "12%"]

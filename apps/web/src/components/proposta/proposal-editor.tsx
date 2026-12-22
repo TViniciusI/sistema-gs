@@ -991,7 +991,7 @@ function ProposalEditorInner({
         <div className="space-y-4">
           <Card
             title="Sistemas e produtos"
-            hint="As opções do campo Sistema vêm do cadastro deste cliente. O nome vem do sistema, não da TAG. Produto ou componente pode ser densidade, temperatura ou outro. A vazão não está no cadastro: o escritório preenche."
+            hint="As opções do campo Sistema vêm do cadastro deste cliente. O nome vem do sistema, não da TAG. Produto ou componente pode ser densidade, temperatura ou outro. O nome da medição também é preenchido pelo escritório."
           >
             {draft.systems.length === 0 ? (
               <p className="text-sm text-navy/50">
@@ -1042,10 +1042,22 @@ function ProposalEditorInner({
                     }
                   />
                 </Field>
-                <Field label="Vazão (L/min)" className="sm:col-span-2">
+                <Field label="Nome" className="sm:col-span-2">
+                  <TextInput
+                    value={row.measureName || ""}
+                    placeholder="Densidade, temperatura ou outro componente"
+                    onChange={(measureName) =>
+                      patchSystem(row.id, { measureName })
+                    }
+                  />
+                </Field>
+                <Field
+                  label={(row.measureName || "").trim() || "Valor"}
+                  className="sm:col-span-2"
+                >
                   <TextInput
                     value={row.flow}
-                    placeholder="ex.: 200, 400, 600, 800"
+                    placeholder="Valor, se houver"
                     onChange={(flow) => patchSystem(row.id, { flow })}
                   />
                 </Field>
@@ -1075,6 +1087,7 @@ function ProposalEditorInner({
                       system: "",
                       product: "",
                       quantity: 1,
+                      measureName: "",
                       flow: "",
                     },
                   ],
