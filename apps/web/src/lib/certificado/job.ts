@@ -7,6 +7,7 @@ import {
   UncertaintyBudget,
   clampMeterFactorDigits,
   correctedMeterFactor,
+  formatBrNumber,
   linearityPercent,
   meanOrNull,
   meterFactor,
@@ -749,7 +750,9 @@ function defaultProcedure(kind: CalibrationKind): string {
 
 function parseDate(raw: string): Date | null {
   if (!raw) return null;
-  const d = new Date(raw);
+  // O app grava a hora do aparelho sem fuso; no servidor (UTC) viraria outro dia.
+  const naive = /T\d{2}:\d{2}/.test(raw) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const d = new Date(naive ? `${raw}-03:00` : raw);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -987,6 +990,20 @@ export function jobPassed(j: CalibrationJob): boolean | null {
     return points.every((p) => genericIsApproved(p, maxE));
   }
   return true;
+}
+
+/** O que está fora da tolerância, com o mesmo texto da observação do PDF. */
+export function failedCriteria(j: CalibrationJob): string[] {
+  if (jobPassed(j) !== false || !isVolumetric(j)) return [];
+  const failed = filledPoints(j)
+    .filter((point) => !pointIsApproved(point, j.limits, isInverted(j)))
+    .map((point) =>
+      point.flowRate === null
+        ? "vazão"
+        : `${formatBrNumber(point.flowRate, 0)} ${point.flowUnit}`,
+    );
+  if (!linearityOk(j)) failed.push("linearidade");
+  return failed;
 }
 
 function withPercent(raw: string): string {

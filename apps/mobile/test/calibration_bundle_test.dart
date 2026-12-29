@@ -50,7 +50,7 @@ void main() {
     ];
 
     final groups = groupJobsForCertificateBundle(jobs);
-    expect(groups.map((g) => g.location), ['Plataforma 1', 'Plataforma 2']);
+    expect(groups.map((g) => g.location), ['PLATAFORMA 1', 'PLATAFORMA 2']);
 
     final p1 = groups.first;
     final kinds = p1.byKind.keys.toList()
@@ -118,13 +118,13 @@ void main() {
     ];
     final groups = groupJobsForCertificateBundle(jobs);
     // FIQ 5B (mesmo com In Loco / local poluído) vira ILHA 5B; FIQ 1 sozinho
-    // não inventa ilha (falta letra) e mantém Plataforma 1.
+    // não inventa ilha (falta letra) e mantém PLATAFORMA 1, que vem antes.
     expect(
       groups.map((g) => g.location).toList(),
-      ['ILHA 5B', 'Plataforma 1'],
+      ['PLATAFORMA 1', 'ILHA 5B'],
     );
     expect(
-      groups.first.byKind[CalibrationKind.volumetric]!.map((j) => j.number),
+      groups.last.byKind[CalibrationKind.volumetric]!.map((j) => j.number),
       ['GS-VOL-2026-0001', 'GS-VOL-2026-0002', 'GS-VOL-2026-0003'],
     );
   });

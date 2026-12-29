@@ -290,7 +290,7 @@ void main() {
         job.copyWith(presetTag: '', equipmentTag: ''),
         systemLocal: 'Plataforma 1',
       ),
-      'Plataforma 1',
+      'PLATAFORMA 1',
     );
   });
 
@@ -361,7 +361,7 @@ void main() {
     );
     final refreshed = refreshCalibrationJobFromCatalog(job, client: client);
     expect(refreshed.equipmentTag, 'FT 7');
-    expect(refreshed.installLocation, 'Plataforma 7');
+    expect(refreshed.installLocation, 'PLATAFORMA 7');
     expect(refreshed.presetTag, 'FIQ 7');
     expect(refreshed.serviceRequester, 'DTC RIO VERDE');
     expect(refreshed.manufacturer, 'ZYLIX');

@@ -907,8 +907,23 @@ class _OsHubPageState extends State<OsHubPage> {
       final ready = await ensureDriveReady(context);
       if (!ready || !mounted) return;
     }
-    await CalibrationStore.instance.load();
-    await ClientStore.instance.load();
+    setState(() => _busy = true);
+    try {
+      await CalibrationStore.instance.load();
+      // Tolerância mudada em outro aparelho precisa valer no livro.
+      final synced = await CalibrationStore.instance.sync();
+      await ClientStore.instance.load();
+      if (!synced && mounted) {
+        _toast(
+          context,
+          'Sem resposta da nuvem: o livro usa a cópia deste aparelho, '
+          'que pode estar com tolerância antiga.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
     final candidates = <CalibrationJob>[];
     final seenJobIds = <String>{};
     for (final slot in os.calibrationSlots) {

@@ -194,7 +194,7 @@ export const identityKey = (value: string) =>
 
 export function findClient(
   clients: CertClient[],
-  job: CalibrationJob,
+  job: Pick<CalibrationJob, "clientId" | "clientCnpj" | "clientName">,
 ): CertClient | null {
   const byId = clients.find((c) => c.id && c.id === job.clientId.trim());
   if (byId) return byId;

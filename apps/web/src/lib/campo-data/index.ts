@@ -148,6 +148,7 @@ export {
   deleteCampoFluid,
   deleteCampoStandard,
   fetchCampoCalibrationFull,
+  fetchCampoCalibrationsFresh,
   getCampoCalibration,
   listCampoCalibrations,
   listCampoFluids,

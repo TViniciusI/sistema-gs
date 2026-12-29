@@ -1531,6 +1531,19 @@ class CalibrationJob {
   bool get linearityOk =>
       !linearityApplicable || withinLimit(linearity, limits.maxLinearityPct);
 
+  /// O que passou da tolerância, com o texto da observação do certificado.
+  List<String> get failedCriteria {
+    if (!isVolumetric || passed != false) return const [];
+    return [
+      for (final point in filledPoints)
+        if (!point.isApproved(limits, inverted: invertedVolumetric))
+          point.flowRate == null
+              ? 'vazão'
+              : '${formatCalibNumber(point.flowRate, digits: 0)} ${point.flowUnit}',
+      if (!linearityOk) 'linearidade',
+    ];
+  }
+
   String get statusLabel {
     switch (status) {
       case CalibrationJobStatus.done:

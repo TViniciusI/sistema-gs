@@ -97,11 +97,13 @@ class CalibrationStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> sync() async {
-    await _pullRemoteCalibrations();
+  /// `false` = a nuvem não respondeu e o aparelho segue com a cópia dele.
+  Future<bool> sync() async {
+    final pulled = await _pullRemoteCalibrations();
     CloudSyncGate.markSynced();
     _sort();
     notifyListeners();
+    return pulled;
   }
 
   bool _jobHasMeasurements(CalibrationJob job) => job.hasMeasurements;
@@ -261,7 +263,7 @@ class CalibrationStore extends ChangeNotifier {
     return before != _all.length || added;
   }
 
-  Future<void> _pullRemoteCalibrations({
+  Future<bool> _pullRemoteCalibrations({
     List<Map<String, dynamic>>? seed,
     List<String>? seedDeletedIds,
   }) async {
@@ -272,7 +274,7 @@ class CalibrationStore extends ChangeNotifier {
         rows = seed;
       } else {
         final result = await AccountApi.instance.listCalibrationJobs();
-        if (!result.ok) return;
+        if (!result.ok) return false;
         rows = result.calibrations;
         tombstones = result.deletedCalibrationIds;
       }
@@ -350,8 +352,10 @@ class CalibrationStore extends ChangeNotifier {
           unawaited(pushRemoteJob(job));
         }
       }
+      return true;
     } catch (error) {
       debugPrint('CalibrationStore pull: $error');
+      return false;
     }
   }
 

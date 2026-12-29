@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gs_mobile/core/theme.dart';
+import 'package:gs_mobile/data/calibration_math.dart';
 import 'package:gs_mobile/data/calibration_models.dart';
 
 /// Escolhe quais certificados entram no livro PDF.
@@ -99,6 +100,21 @@ class _CertificateBookPickDialogState extends State<_CertificateBookPickDialog> 
     ].join(' · ');
   }
 
+  /// Aviso antes de gerar: o livro repete a tolerância salva em cada um.
+  String? _outOfLimitLine(CalibrationJob job) {
+    if (job.passed != false) return null;
+    final failed = [
+      for (final item in job.failedCriteria)
+        item == 'linearidade'
+            ? 'linearidade ${formatPercent(job.linearity, digits: 2)} '
+                  '(tolerância ${formatPercent(job.limits.maxLinearityPct, digits: 2)})'
+            : item,
+    ];
+    return failed.isEmpty
+        ? 'Sai NÃO CONFORME'
+        : 'Sai NÃO CONFORME: ${failed.join(', ')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -195,6 +211,15 @@ class _CertificateBookPickDialogState extends State<_CertificateBookPickDialog> 
                             _jobLine(job),
                             style: const TextStyle(fontSize: 13.5),
                           ),
+                          subtitle: _outOfLimitLine(job) == null
+                              ? null
+                              : Text(
+                                  _outOfLimitLine(job)!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: Color(0xFF8A1F1F),
+                                  ),
+                                ),
                           onChanged: (value) {
                             setState(() {
                               if (value == true) {
