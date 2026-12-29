@@ -38,6 +38,7 @@ import {
   coriolisValue,
   cycleError,
   cycleIsFilled,
+  failedCriteria,
   filledGenericPoints,
   filledPoints,
   filledTelemetryChannels,
@@ -54,8 +55,6 @@ import {
   jobPassed,
   leftConference,
   linearityApplicable,
-  linearityOk,
-  pointIsApproved,
   resultKLabel,
   resultULabel,
   resultVeffLabel,
@@ -79,6 +78,7 @@ import {
   meanOrNull,
   sampleStdev,
 } from "@/lib/certificado/math";
+import { SignatureBlock } from "./cert-signature";
 import type { CertificateMeta, Unit, NodeUnit, TableCell } from "./cert-types";
 import {
   DocTitle,
@@ -89,7 +89,6 @@ import {
   Pairs,
   Para,
   SectionBar,
-  SignatureBlock,
   SubHeading,
   SubSection,
   textStyle,
@@ -1688,18 +1687,7 @@ function notesItems(job: CalibrationJob): string[] {
     items.push(job.notes.trim());
   }
   if (jobPassed(job) === false) {
-    const failed: string[] = [];
-    if (isVolumetric(job)) {
-      for (const point of filledPoints(job)) {
-        if (pointIsApproved(point, job.limits, isInverted(job))) continue;
-        failed.push(
-          point.flowRate === null
-            ? "vazão"
-            : `${formatBrNumber(point.flowRate, 0)} ${point.flowUnit}`,
-        );
-      }
-      if (!linearityOk(job)) failed.push("linearidade");
-    }
+    const failed = failedCriteria(job);
     const detail =
       failed.length === 0
         ? "Um ou mais pontos apresentaram erro fora do limite máximo admissível."

@@ -531,24 +531,3 @@ export function LineChart({
     </div>
   );
 }
-
-export function SignatureBlock({
-  name,
-  role,
-  narrow = false,
-}: {
-  name: string;
-  role: string;
-  narrow?: boolean;
-}) {
-  return (
-    <div className="gc-sig">
-      <div
-        className="gc-sig-line"
-        style={{ width: narrow ? "180pt" : "240pt" }}
-      />
-      <p className="gc-sig-name">{name}</p>
-      <p className="gc-sig-role">{role}</p>
-    </div>
-  );
-}

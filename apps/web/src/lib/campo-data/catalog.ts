@@ -85,29 +85,38 @@ function parseCalibration(raw: unknown): CampoCalibration | null {
   };
 }
 
+async function fetchCalibrationList(
+  timeoutMs: number,
+): Promise<CampoCalibration[]> {
+  const payload = requireGateOk(
+    await gateGet({ action: "listcalib" }, { withToken: false, timeoutMs }),
+    "listcalib",
+  );
+  const list = Array.isArray(payload.calibrations) ? payload.calibrations : [];
+  return list
+    .map(parseCalibration)
+    .filter(Boolean)
+    .sort((a, b) =>
+      (b!.updatedAt || b!.createdAt).localeCompare(
+        a!.updatedAt || a!.createdAt,
+      ),
+    ) as CampoCalibration[];
+}
+
+/**
+ * Lista sem cache, para emitir: o certificado tem de sair com a última
+ * tolerância salva. O limite fica abaixo dos 30s da função no Netlify.
+ */
+export async function fetchCampoCalibrationsFresh(): Promise<
+  CampoCalibration[] | null
+> {
+  return orWhenUnavailable(() => fetchCalibrationList(26_000), null);
+}
+
 export const listCampoCalibrations = cachedList(
   "listCampoCalibrations",
   [CAMPO_TAGS.calibrations],
-  async (): Promise<CampoCalibration[]> => {
-    const payload = requireGateOk(
-      await gateGet(
-        { action: "listcalib" },
-        { withToken: false, timeoutMs: 45_000 },
-      ),
-      "listcalib",
-    );
-    const list = Array.isArray(payload.calibrations)
-      ? payload.calibrations
-      : [];
-    return list
-      .map(parseCalibration)
-      .filter(Boolean)
-      .sort((a, b) =>
-        (b!.updatedAt || b!.createdAt).localeCompare(
-          a!.updatedAt || a!.createdAt,
-        ),
-      ) as CampoCalibration[];
-  },
+  () => fetchCalibrationList(45_000),
   undefined,
   () => [],
 );

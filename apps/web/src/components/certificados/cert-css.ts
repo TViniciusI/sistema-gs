@@ -10,11 +10,13 @@ export const CERT_CSS = `
 .gc-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:#2B2B2B;color:#fff;border-bottom:2px solid #E0A83A;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .gc-bar-title{font-size:14px;font-weight:600;letter-spacing:.2px}
 .gc-bar-sub{font-size:11px;color:#E0A83A;text-transform:uppercase;letter-spacing:.14em;font-weight:600}
-.gc-bar-actions{display:flex;gap:8px;align-items:center}
+.gc-bar-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .gc-btn{appearance:none;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
 .gc-btn:hover{background:rgba(255,255,255,.08)}
 .gc-btn-gold{background:#E0A83A;border-color:#E0A83A;color:#2B2B2B}
 .gc-btn-gold:hover{background:#F1A93A}
+.gc-btn:disabled{opacity:.45;cursor:default}
+@media (max-width:640px){.gc-bar{padding:10px 12px}.gc-bar-actions{width:100%}.gc-btn{flex:1 1 auto;text-align:center;padding:9px 10px}}
 
 .gc-scroll{flex:1;overflow:auto;padding:24px 0 48px}
 .gc-pages{display:flex;flex-direction:column;align-items:center;gap:20px;transform-origin:top center}
@@ -104,11 +106,15 @@ export const CERT_CSS = `
 .gc-chart svg{display:block;width:100%;height:auto;font-family:"GSRoboto",Roboto,Arial,sans-serif}
 
 .gc-sig-row{display:flex;gap:24pt;justify-content:center;padding-top:24pt}
-.gc-sig{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:37.75pt}
+.gc-sig{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:37.75pt}
 .gc-sig-row .gc-sig{padding-top:0}
 .gc-sig-line{height:1.4pt;background:#E0A83A;margin-bottom:8.75pt}
 .gc-sig-name{font-size:10pt;line-height:1.3156;font-weight:700;color:#2B2B2B}
 .gc-sig-role{font-size:8pt;line-height:1.3156;color:#6B6560;margin-top:1.3pt}
+
+.gc-sig-signed>:not(.gc-esig){visibility:hidden}
+.gc-esig{position:absolute;left:50%;bottom:0;transform:translateX(-50%);text-align:left;white-space:nowrap;font-size:8pt;line-height:1.3;color:#2B2B2B}
+.gc-esig-name{font-size:10.5pt;line-height:1.25;font-weight:700}
 
 .gc-lay-compact .gc-t td{padding-top:3.8pt;padding-bottom:3.8pt}
 .gc-lay-compact .gc-sec{padding:3pt 0 2pt}

@@ -8,6 +8,11 @@ import type { CalibrationJob } from "@/lib/certificado/job";
 import { CERT_CSS } from "./cert-css";
 import type { CertificateMeta } from "./cert-types";
 import { CertificadoPages } from "./certificado-pages";
+import {
+  SignedAtProvider,
+  SignedPrintButtons,
+  useSignedPrint,
+} from "./cert-signature";
 
 const PX_PER_PT = 96 / 72;
 
@@ -38,6 +43,9 @@ export function CertificadoViewer({
     () => false,
   );
   const [ready, setReady] = useState(false);
+  const { signedAt, print } = useSignedPrint(
+    `Certificado_${meta.number || "GS"}`,
+  );
   const [scale, setScale] = useState(1);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -80,25 +88,20 @@ export function CertificadoViewer({
           <Link className="gc-btn" href={backHref}>
             Voltar
           </Link>
-          <button
-            type="button"
-            className="gc-btn gc-btn-gold"
-            onClick={() => window.print()}
-            disabled={!ready}
-          >
-            Imprimir / salvar PDF
-          </button>
+          <SignedPrintButtons disabled={!ready} onPrint={print} />
         </div>
       </div>
       <div className="gc-scroll" ref={scrollRef}>
         <div style={{ zoom: scale }}>
-          <CertificadoPages
-            job={job}
-            client={client}
-            meta={meta}
-            cargos={cargos}
-            onReady={setReady}
-          />
+          <SignedAtProvider signedAt={signedAt}>
+            <CertificadoPages
+              job={job}
+              client={client}
+              meta={meta}
+              cargos={cargos}
+              onReady={setReady}
+            />
+          </SignedAtProvider>
         </div>
       </div>
     </div>,
