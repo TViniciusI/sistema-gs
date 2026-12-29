@@ -2235,12 +2235,28 @@ class _CloudCalibrationsSheetState extends State<_CloudCalibrationsSheet> {
       final ready = await ensureDriveReady(context);
       if (!ready || !mounted) return;
     }
-    final candidates =
-        targetJobs ??
-        [
-          for (final j in CalibrationStore.instance.items)
-            if (_selectedIds.contains(j.id)) j,
-        ];
+    final wantedIds = targetJobs == null
+        ? {..._selectedIds}
+        : {for (final job in targetJobs) job.id};
+    if (wantedIds.isNotEmpty) {
+      setState(() => _busy = true);
+      try {
+        // Tolerância mudada em outro aparelho precisa valer no livro.
+        if (!await CalibrationStore.instance.sync()) {
+          widget.onToast(
+            'Sem resposta da nuvem: o livro usa a cópia deste aparelho, '
+            'que pode estar com tolerância antiga.',
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      if (!mounted) return;
+    }
+    final candidates = [
+      for (final j in CalibrationStore.instance.items)
+        if (wantedIds.contains(j.id)) j,
+    ];
     if (candidates.isEmpty) {
       widget.onToast('Selecione certificados para montar o livro.');
       return;

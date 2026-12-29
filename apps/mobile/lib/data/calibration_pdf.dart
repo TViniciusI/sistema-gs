@@ -907,15 +907,7 @@ CalibrationJob prepareCertificateJob(CalibrationJob job) {
   final labelDate = slot?.labelDate.trim() ?? '';
   if (labelDate.isNotEmpty) {
     final date = calibrationLabelDate(next, slot: slot);
-    if (date.isNotEmpty) {
-      final nextDate = next.nextCalibrationDate.trim().isNotEmpty
-          ? next.nextCalibrationDate.trim()
-          : nextCalibrationDateLabel(date);
-      next = next.copyWith(
-        calibrationDate: date,
-        nextCalibrationDate: nextDate,
-      );
-    }
+    if (date.isNotEmpty) next = next.copyWith(calibrationDate: date);
   }
   final client = ClientStore.instance.byId(next.clientId) ??
       ClientStore.instance.findMatch(
@@ -2608,21 +2600,7 @@ pw.Widget _notes(CalibrationJob job) {
 
   // Se reprovado / fora do critério aceitável, acrescenta NÃO CONFORME nas observações
   if (job.passed == false) {
-    final failedFlows = <String>[];
-    if (job.isVolumetric) {
-      for (final point in job.filledPoints) {
-        if (point.isApproved(job.limits, inverted: job.invertedVolumetric)) {
-          continue;
-        }
-        final flow = point.flowRate == null
-            ? 'vazão'
-            : '${formatCalibNumber(point.flowRate, digits: 0)} ${point.flowUnit}';
-        failedFlows.add(flow);
-      }
-      if (!job.linearityOk) {
-        failedFlows.add('linearidade');
-      }
-    }
+    final failedFlows = job.failedCriteria;
     final detail = failedFlows.isEmpty
         ? 'Um ou mais pontos apresentaram erro fora do limite máximo admissível.'
         : 'Fora do limite em: ${failedFlows.join(', ')}.';
